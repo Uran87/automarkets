@@ -1,0 +1,10 @@
+services:
+  automarkets:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: automarkets:latest
+    container_name: automarkets
+    ports:
+      - "8088:80"
+    restart: unless-stopped

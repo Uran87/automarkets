@@ -1,0 +1,19 @@
+{
+  "name": "automarkets-openlayers",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Карта маршрутов и остановок автомагазинов Могилёвской области на OpenLayers",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "ol": "^10.11.0"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

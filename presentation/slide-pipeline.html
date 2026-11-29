@@ -1,0 +1,403 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Автомагазины — процесс обработки данных</title>
+<style>
+  @page { size: 1920px 1080px; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 1920px; height: 1080px; overflow: hidden; }
+  body {
+    font-family: "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, -apple-system, sans-serif;
+    color: #101828;
+    background:
+      radial-gradient(1100px 520px at 8% -12%, #e4edff 0%, rgba(228,237,255,0) 62%),
+      radial-gradient(900px 480px at 98% -6%, #e2f7f0 0%, rgba(226,247,240,0) 58%),
+      #f4f6f9;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  .slide {
+    position: relative;
+    width: 1920px; height: 1080px;
+    padding: 54px 64px 38px;
+    display: flex; flex-direction: column;
+  }
+
+  /* ---------- header ---------- */
+  .head { flex: 0 0 auto; }
+  .eyebrow {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; font-weight: 700; letter-spacing: .12em;
+    color: #0f766e; text-transform: uppercase;
+  }
+  .eyebrow .mark {
+    width: 26px; height: 2px; border-radius: 2px;
+    background: linear-gradient(90deg, #0f766e, #34d399);
+  }
+  h1 {
+    margin: 14px 0 0;
+    font-size: 50px; line-height: 1.08; font-weight: 680;
+    letter-spacing: -.022em; color: #0c1a2b;
+  }
+  h1 em { font-style: normal; color: #0d6b63; }
+  .sub {
+    margin: 12px 0 0;
+    font-size: 18px; line-height: 1.45; color: #5a6b80;
+  }
+
+  /* ---------- rows ---------- */
+  .row { display: flex; align-items: stretch; }
+  .row1 { margin-top: 34px; height: 336px; }
+  .row2 { height: 336px; }
+
+  .arrow {
+    flex: 0 0 44px; width: 44px;
+    display: flex; align-items: center; justify-content: center;
+    color: #b8c4d4;
+  }
+  .arrow svg { display: block; }
+
+  .card {
+    position: relative;
+    flex: 1 1 0; min-width: 0;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 18px;
+    padding: 20px 24px 18px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 1px 2px rgba(16,24,40,.05), 0 14px 30px -22px rgba(16,24,40,.45);
+  }
+  .card::before {
+    content: ""; position: absolute; top: 0; left: 24px; right: 24px; height: 3px;
+    border-radius: 0 0 3px 3px; background: var(--accent);
+  }
+
+  .c-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .num {
+    width: 36px; height: 36px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--soft); color: var(--accent);
+    font-size: 15px; font-weight: 750; letter-spacing: .02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .ico { color: var(--accent); opacity: .9; margin-top: 2px; }
+
+  h3 {
+    margin: 16px 0 8px;
+    font-size: 21.5px; line-height: 1.22; font-weight: 660;
+    letter-spacing: -.012em; color: #0c1a2b;
+  }
+  .card p {
+    margin: 0; font-size: 15.6px; line-height: 1.55; color: #566a80;
+  }
+  .chips { margin-top: auto; padding-top: 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 12px; font-weight: 650; letter-spacing: .015em;
+    color: #41536b; background: #f1f5f9; border: 1px solid #e5ebf3;
+    padding: 4.5px 9px; border-radius: 7px; white-space: nowrap;
+  }
+  .chip.accent { background: var(--soft); border-color: color-mix(in srgb, var(--accent) 18%, #fff); color: var(--accent); }
+
+  /* footer band: output artifact of the step */
+  .out {
+    margin: 14px -24px -18px; padding: 10px 24px 11px;
+    border-top: 1px solid #edf1f6; background: #f9fbfd;
+    border-radius: 0 0 18px 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .out .k {
+    font-size: 9.5px; font-weight: 750; letter-spacing: .15em;
+    text-transform: uppercase; color: #94a3b6; flex: 0 0 auto;
+  }
+  .out .v {
+    font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    font-size: 12.5px; line-height: 1; color: #28425e;
+    background: #fff; border: 1px solid #e6ecf3;
+    padding: 5px 7px; border-radius: 6px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* phases */
+  .p1 { --accent: #2563eb; --soft: #e8effd; }
+  .p2 { --accent: #0d9488; --soft: #e0f5f1; }
+  .p3 { --accent: #ea580c; --soft: #fdeee2; }
+  .p4 { --accent: #7c3aed; --soft: #f1e9fe; }
+
+  /* ---------- vertical connector ---------- */
+  .connector { position: relative; height: 62px; flex: 0 0 62px; }
+  .connector .down {
+    position: absolute; right: 185px; top: 0; width: 44px; height: 62px;
+    display: flex; align-items: center; justify-content: center;
+    color: #b8c4d4;
+  }
+
+  /* ---------- result ---------- */
+  .result {
+    position: relative; overflow: hidden;
+    background: radial-gradient(600px 320px at 100% 0%, #1b3a54 0%, #0b1a2a 55%, #081420 100%);
+    border: 1px solid #16324a;
+    color: #fff;
+    box-shadow: 0 18px 40px -26px rgba(8,20,32,.85);
+  }
+  .result::before { background: linear-gradient(90deg,#34d399,#22d3ee); }
+  .result .label {
+    font-size: 11.5px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase;
+    color: #7fe2c0;
+  }
+  .result h3 { color: #fff; font-size: 23px; margin: 12px 0 8px; }
+  .result p { color: #b9c8d6; font-size: 15.2px; }
+  .result .out-dark {
+    margin-top: auto;
+    background: rgba(255,255,255,.055); border-top-color: rgba(255,255,255,.12);
+  }
+  .result .out-dark .k { color: #7d93a8; }
+  .result .out-dark .v {
+    background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.14);
+    color: #dbe8f3; font-family: inherit; font-weight: 650;
+  }
+  .result .mapmotif { position: absolute; right: -10px; bottom: 72px; opacity: .38; z-index: 0; }
+  .result > *:not(.mapmotif) { position: relative; z-index: 1; }
+
+  /* ---------- legend ---------- */
+  .legend {
+    margin-top: auto; padding-top: 18px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid #e2e8f0;
+    font-size: 13px; color: #64748b;
+  }
+  .legend .phases { display: flex; gap: 26px; }
+  .legend .ph { display: flex; align-items: center; gap: 8px; }
+  .legend .ph i { width: 9px; height: 9px; border-radius: 3px; display: block; }
+  .legend .note { font-size: 12.5px; color: #8a99ab; }
+</style>
+</head>
+<body>
+<div class="slide">
+
+  <header class="head">
+    <div class="eyebrow"><span class="mark"></span>Автомагазины · процесс обработки данных</div>
+    <h1>От PDF-реестра до карты <em>маршрутов</em></h1>
+    <p class="sub">Извлечение из PDF локальной моделью, хранение в разрезе маршрутов, геокодирование остановок, отрисовка маршрутов, расчёт расписания и публикация.</p>
+  </header>
+
+  <!-- row 1: steps 1-4 -->
+  <div class="row row1">
+
+    <div class="card p1">
+      <div class="c-head">
+        <div class="num">01</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 3.2H7.4A1.9 1.9 0 0 0 5.5 5.1v13.8a1.9 1.9 0 0 0 1.9 1.9h9.2a1.9 1.9 0 0 0 1.9-1.9V7.6z"/>
+            <path d="M14 3.2v4.4h4.5"/>
+            <path d="M9 12.2h6M9 15.6h4"/>
+          </svg>
+        </div>
+      </div>
+      <h3>PDF-источники</h3>
+      <p>Реестры маршрутов, графики движения и перечни остановок от перевозчиков — в PDF и сканах, каждая организация в своём формате.</p>
+      <div class="chips">
+        <span class="chip">PDF / сканы</span>
+        <span class="chip">перевозчики: N</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">reestr_01.pdf</span></div>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p1">
+      <div class="c-head">
+        <div class="num">02</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="7.4" y="7.4" width="9.2" height="9.2" rx="2.2"/>
+            <rect x="10.4" y="10.4" width="3.2" height="3.2" rx="1"/>
+            <path d="M10 4.2v2M14 4.2v2M10 17.8v2M14 17.8v2M4.2 10h2M4.2 14h2M17.8 10h2M17.8 14h2"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Извлечение локальной LLM</h3>
+      <p>Модель на своём сервере разбирает PDF и приводит его к машиночитаемому виду — JSON с маршрутами, остановками, временем и перевозчиком.</p>
+      <div class="chips">
+        <span class="chip accent">Ollama · Qwen2.5-14B</span>
+        <span class="chip">офлайн, без облака</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">routes.json</span></div>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p2">
+      <div class="c-head">
+        <div class="num">03</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <ellipse cx="12" cy="5.9" rx="6.9" ry="2.7"/>
+            <path d="M5.1 5.9v6.1c0 1.5 3.1 2.7 6.9 2.7s6.9-1.2 6.9-2.7V5.9"/>
+            <path d="M5.1 12v6.1c0 1.5 3.1 2.7 6.9 2.7s6.9-1.2 6.9-2.7V12"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Запись в БД по маршрутам</h3>
+      <p>Каждая остановка ложится в разрез маршрута: время прибытия, время отправления, перевозчик, адрес остановки.</p>
+      <div class="chips">
+        <span class="chip accent">PostgreSQL + PostGIS</span>
+        <span class="chip">routes / stops</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">routes · stops</span></div>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 12h15"/><path d="M13 6l6 6-6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p2">
+      <div class="c-head">
+        <div class="num">04</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20.8s6.4-6.1 6.4-10.4a6.4 6.4 0 1 0-12.8 0C5.6 14.7 12 20.8 12 20.8z"/>
+            <circle cx="12" cy="10.3" r="2.35"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Адрес → координаты</h3>
+      <p>Геокодер присваивает каждой остановке широту и долготу; неточные адреса попадают в очередь на ручную проверку.</p>
+      <div class="chips">
+        <span class="chip accent">Nominatim (OSM)</span>
+        <span class="chip">Яндекс.Геокодер</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">point(lon, lat)</span></div>
+    </div>
+
+  </div>
+
+  <!-- connector -->
+  <div class="connector">
+    <div class="down">
+      <svg width="26" height="58" viewBox="0 0 24 58" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 2v46"/><path d="M6 42l6 6 6-6"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- row 2: steps 5-7, snake right to left -->
+  <div class="row row2">
+
+    <div class="card result">
+      <div class="label">Результат</div>
+      <h3>Данные готовы<br>к публикации</h3>
+      <p>Веб-карта маршрутов и остановок с актуальным расписанием, API для внешних потребителей.</p>
+      <div class="out out-dark"><span class="k">в карте</span><span class="v">28 маршрутов · 197 остановок</span></div>
+      <svg class="mapmotif" width="330" height="150" viewBox="0 0 330 150" fill="none">
+        <path d="M8 122C56 122 62 54 112 54s52 58 100 58 46-74 96-74" stroke="#34d399" stroke-opacity=".45" stroke-width="2.2" stroke-linecap="round"/>
+        <circle cx="8" cy="122" r="4.2" fill="#34d399" fill-opacity=".55"/>
+        <circle cx="112" cy="54" r="4.2" fill="#34d399" fill-opacity=".55"/>
+        <circle cx="212" cy="112" r="4.2" fill="#22d3ee" fill-opacity=".55"/>
+        <circle cx="308" cy="38" r="4.2" fill="#22d3ee" fill-opacity=".55"/>
+      </svg>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p4">
+      <div class="c-head">
+        <div class="num">07</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.4"/>
+            <path d="M3.6 12h16.8"/>
+            <path d="M12 3.6c2.5 2.6 2.5 14.2 0 16.8-2.5-2.6-2.5-14.2 0-16.8z"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Публикация</h3>
+      <p>Готовый слой маршрутов и остановок с расписанием уходит на веб-карту и в API — без ручной сборки каждого выпуска.</p>
+      <div class="chips">
+        <span class="chip accent">карта OpenLayers</span>
+        <span class="chip">REST / GeoJSON</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">layer + api</span></div>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p3">
+      <div class="c-head">
+        <div class="num">06</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="8.4"/>
+            <path d="M12 7.2V12l3.4 2.2"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Расчёт расписания</h3>
+      <p>Считается время движения между остановками, и расписание разворачивается на весь период функционирования маршрута — по дням недели и сезону.</p>
+      <div class="chips">
+        <span class="chip accent">SQL-функция в БД</span>
+        <span class="chip">pg_cron / Python</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">schedule (jsonb)</span></div>
+    </div>
+
+    <div class="arrow">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 12H5"/><path d="M11 6l-6 6 6 6"/>
+      </svg>
+    </div>
+
+    <div class="card p3">
+      <div class="c-head">
+        <div class="num">05</div>
+        <div class="ico">
+          <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.9" cy="6" r="2.3"/>
+            <circle cx="18.1" cy="18" r="2.3"/>
+            <path d="M8.2 6h4.6a3 3 0 0 1 0 6H9.2a3 3 0 0 0 0 6h6.6"/>
+          </svg>
+        </div>
+      </div>
+      <h3>Отрисовка маршрутов</h3>
+      <p>По координатам остановок строятся линии движения — вручную по дорогам или автоматически сервисом маршрутизации.</p>
+      <div class="chips">
+        <span class="chip">вручную: QGIS</span>
+        <span class="chip accent">сервис: OSRM / GraphHopper</span>
+      </div>
+      <div class="out"><span class="k">выход</span><span class="v">linestring</span></div>
+    </div>
+
+  </div>
+
+  <footer class="legend">
+    <div class="phases">
+      <span class="ph"><i style="background:#2563eb"></i>Извлечение</span>
+      <span class="ph"><i style="background:#0d9488"></i>Данные и координаты</span>
+      <span class="ph"><i style="background:#ea580c"></i>Маршруты и расписание</span>
+      <span class="ph"><i style="background:#7c3aed"></i>Публикация</span>
+    </div>
+    <div class="note">Локальный контур: документы и модель не покидают инфраструктуру организации</div>
+  </footer>
+
+</div>
+</body>
+</html>

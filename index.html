@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Карта маршрутов и остановок автомагазинов Могилёвской области: где автолавка находится сейчас и когда прибудет."
+    />
+    <meta name="theme-color" content="#0b1324" />
+    <title>Автолавки — маршруты и остановки</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 42'%3E%3Cpath d='M16 41C16 41 29.6 25.6 29.6 16.2C29.6 8.1 23.5 2 16 2C8.5 2 2.4 8.1 2.4 16.2C2.4 25.6 16 41 16 41Z' fill='%2316a34a' stroke='%23fff' stroke-width='2.4'/%3E%3Cpath d='M11 21.5l3.4 3.4 6.8-7' fill='none' stroke='%23fff' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" class="map"></div>
+
+      <button id="presentation-link" class="presentation-link" type="button" title="Презентация deck-editable-new">
+        презентация
+      </button>
+      <button id="prezi-link" class="presentation-link presentation-link--prezi" type="button" title="Prezi (PPTX)">
+        prezi
+      </button>
+
+      <aside id="panel" class="panel" aria-label="Слои и маршруты">
+        <div class="panel__head">
+          <div class="panel__top">
+            <div class="brand">
+              <span class="brand__mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M4 17V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5V17" />
+                  <path d="M4 12h16" />
+                  <path d="M7 20v-3M17 20v-3" />
+                  <circle cx="7.6" cy="15.3" r="1.2" fill="currentColor" stroke="none" />
+                  <circle cx="16.4" cy="15.3" r="1.2" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span class="brand__text">
+                <span class="brand__title">Автолавки</span>
+              </span>
+            </div>
+
+            <div class="panel__top-right">
+              <div class="clock" title="Текущее время в Минске">
+                <span class="clock__label">Минск</span>
+                <span id="clock" class="clock__value">--:--:--</span>
+              </div>
+              <button id="btn-panel" class="icon-btn icon-btn--panel" type="button" title="Скрыть панель" aria-label="Скрыть панель" aria-expanded="false">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                  <path d="M4 7h16M4 12h16M4 17h10" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div id="search" class="search" role="search">
+            <span class="search__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <circle cx="11" cy="11" r="6.5" />
+                <path d="M16 16l4.5 4.5" />
+              </svg>
+            </span>
+            <input
+              id="search-input"
+              class="search__input"
+              type="search"
+              placeholder="Поиск остановки"
+              autocomplete="off"
+              spellcheck="false"
+              role="combobox"
+              aria-label="Поиск остановки"
+              aria-autocomplete="list"
+              aria-controls="search-results"
+              aria-expanded="false"
+            />
+            <button id="search-clear" class="search__clear" type="button" aria-label="Очистить поиск" hidden>&times;</button>
+            <div id="search-results" class="search__results" role="listbox" aria-label="Результаты поиска" hidden></div>
+          </div>
+        </div>
+
+        <div class="panel__scroll">
+          <section class="block">
+            <div class="block__head">
+              <h2 class="block__title">Обозначения</h2>
+            </div>
+            <ul class="legend">
+              <li><span class="dot dot--arrived"></span>Автолавка на остановке</li>
+              <li><span class="dot dot--soon"></span>Прибудет в течение часа</li>
+              <li><span class="dot dot--later"></span>Прибудет позже</li>
+            </ul>
+            <p id="stops-hint" class="hint" hidden>Приблизьте карту, чтобы увидеть остановки</p>
+          </section>
+
+          <section class="block">
+            <div class="block__head">
+              <button class="block__toggle" type="button" aria-expanded="false" aria-controls="org-filter">
+                <span class="block__title">Организации</span>
+                <span class="block__hint">фильтр</span>
+                <span class="block__chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div id="org-filter" class="orgs" hidden></div>
+          </section>
+
+          <section class="block block--routes">
+            <div class="block__head">
+              <button class="block__toggle" type="button" aria-expanded="false" aria-controls="route-list">
+                <span class="block__title">Маршруты</span>
+                <span id="routes-count" class="pill">0</span>
+                <span class="block__chevron" aria-hidden="true"></span>
+              </button>
+            </div>
+            <div id="route-list" class="routes" hidden></div>
+          </section>
+        </div>
+        <footer class="panel__footer">
+          <button id="board-toggle" class="board-toggle" type="button" aria-expanded="false" aria-controls="board">
+            <span class="board-toggle__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3 1.8" />
+              </svg>
+            </span>
+            <span id="board-toggle-label" class="board-toggle__label">Онлайн-табло</span>
+            <span id="board-toggle-count" class="board-toggle__count">0</span>
+            <span class="board-toggle__chevron" aria-hidden="true"></span>
+          </button>
+        </footer>
+      </aside>
+
+      <button id="btn-panel-open" class="panel-fab" type="button" aria-label="Открыть панель">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 7h16M4 12h16M4 17h10" />
+        </svg>
+      </button>
+
+      <aside id="board" class="board" aria-label="Онлайн-табло" aria-hidden="true">
+        <header class="board__head">
+          <div class="board__titles">
+            <span class="board__eyebrow">Онлайн</span>
+            <h2 class="board__title">Ближайшие прибытия</h2>
+          </div>
+          <button id="board-close" class="board__close" type="button" aria-label="Скрыть табло">&times;</button>
+        </header>
+        <p id="board-hint" class="board__hint">Остановки в области карты с ближайшим прибытием автолавки</p>
+        <div id="board-list" class="board__list"></div>
+        <footer class="board__foot">
+          <span>В области карты: <b id="board-count">0</b></span>
+          <span>обновление каждые 20 с</span>
+        </footer>
+      </aside>
+
+      <div id="popup" class="popup" role="dialog" aria-live="polite">
+        <button class="popup__close" type="button" aria-label="Закрыть">&times;</button>
+        <div class="popup__body"></div>
+      </div>
+
+      <div id="basemaps" class="basemaps" role="group" aria-label="Базовая карта">
+        <span id="basemap-current" class="basemaps__title">Навигационная карта</span>
+        <div id="basemaps-row" class="basemaps__row"></div>
+      </div>
+
+      <div id="presentation-modal" class="presentation-modal" hidden>
+        <div class="presentation-modal__backdrop" data-presentation-close></div>
+        <section class="presentation-modal__window" role="dialog" aria-modal="true" aria-label="Презентация deck-editable-new">
+          <header class="presentation-modal__bar">
+            <span class="presentation-modal__title">Презентация · deck-editable-new</span>
+            <a class="presentation-modal__download" href="/presentation/deck-editable-new.pptx" download>Скачать PPTX</a>
+            <button id="presentation-close" class="presentation-modal__close" type="button" aria-label="Закрыть презентацию">&times;</button>
+          </header>
+          <div class="presentation-modal__body">
+            <iframe id="presentation-frame" title="Презентация deck-editable-new" src="about:blank" loading="lazy"></iframe>
+          </div>
+        </section>
+      </div>
+
+      <div id="prezi-modal" class="presentation-modal" hidden>
+        <div class="presentation-modal__backdrop" data-prezi-close></div>
+        <section class="presentation-modal__window" role="dialog" aria-modal="true" aria-label="Презентация Prezi">
+          <header class="presentation-modal__bar">
+            <span class="presentation-modal__title">Prezi · prezi.pptx</span>
+            <a class="presentation-modal__download" href="/presentation/prezi.pptx" download="prezi.pptx">Скачать PPTX</a>
+            <button id="prezi-close" class="presentation-modal__close" type="button" aria-label="Закрыть">&times;</button>
+          </header>
+          <div class="presentation-modal__body">
+            <iframe id="prezi-frame" title="Презентация Prezi" src="about:blank" loading="lazy"></iframe>
+          </div>
+        </section>
+      </div>
+
+      <div id="loader" class="loader">
+        <div class="loader__card">
+          <div class="spinner" aria-hidden="true"></div>
+          <p id="loader-text" class="loader__text">Загружаем данные сервиса…</p>
+          <button id="loader-retry" class="btn btn--primary" type="button" hidden>Повторить</button>
+        </div>
+      </div>
+
+      <div id="toast" class="toast" role="status" hidden></div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
