@@ -24,11 +24,15 @@ class MapOverlayController(
         routes: List<Route>,
         stops: List<Stop>,
         states: Map<String, StopState>,
+        visibleOrgs: Set<String>,
+        onStopClick: (Stop) -> Unit,
     ) {
         mapView.overlays.removeAll(dynamicOverlays.toSet())
         dynamicOverlays.clear()
 
         routes.forEach { route ->
+            if (route.organization !in visibleOrgs) return@forEach
+
             route.paths.forEach { path ->
                 if (path.size < 2) return@forEach
                 val points = path.map { GeoPoint(it.latitude, it.longitude) }
@@ -42,6 +46,10 @@ class MapOverlayController(
         }
 
         stops.forEach { stop ->
+            val visible = stop.organizations.isEmpty() ||
+                stop.organizations.any { it in visibleOrgs }
+            if (!visible) return@forEach
+
             val state = states[stop.id]
             val marker = Marker(mapView).apply {
                 position = GeoPoint(stop.latitude, stop.longitude)
@@ -49,8 +57,8 @@ class MapOverlayController(
                 icon = ContextCompat.getDrawable(mapView.context, iconFor(state))
                 title = stop.address
                 snippet = snippetFor(state)
-                setOnMarkerClickListener { marker, _ ->
-                    marker.showInfoWindow()
+                setOnMarkerClickListener { _, _ ->
+                    onStopClick(stop)
                     true
                 }
             }

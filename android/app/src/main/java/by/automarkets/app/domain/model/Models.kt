@@ -34,6 +34,12 @@ data class BoardEntry(
     val organization: String,
 )
 
+data class OrgFilter(
+    val name: String,
+    val count: Int,
+    val color: Int,
+)
+
 data class Snapshot(
     val stops: List<Stop>,
     val routes: List<Route>,

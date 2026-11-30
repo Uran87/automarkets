@@ -40,6 +40,16 @@ data class StopState(
     val serviceMinutes: Int?,
 )
 
+val DAY_LABELS = listOf(
+    "Воскресенье",
+    "Понедельник",
+    "Вторник",
+    "Среда",
+    "Четверг",
+    "Пятница",
+    "Суббота",
+)
+
 private val DAY_INDEX = mapOf(
     "воскресенье" to 0,
     "вс" to 0,

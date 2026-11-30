@@ -8,8 +8,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 @Composable
 fun AutomarketsApp(vm: AutomarketsViewModel = viewModel()) {
     val state by vm.uiState.collectAsStateWithLifecycle()
+
     MapScreen(
         state = state,
         onRefresh = vm::refresh,
+        onViewportChanged = vm::onViewportChanged,
+        onToggleOrg = vm::toggleOrg,
+        onSetAllOrgs = vm::setAllOrgs,
+        onSelectStop = vm::selectStop,
+        onClearSelection = vm::clearSelection,
     )
 }
