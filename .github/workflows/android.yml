@@ -50,7 +50,28 @@ jobs:
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --stacktrace --console=plain 2>&1 | tee gradle-test.log
+
+      - name: Show Gradle errors
+        if: failure()
+        run: |
+          echo "--- last lines of gradle-test.log ---"
+          tail -n 120 gradle-test.log || true
+          grep -E "^e: |error:|FAILURE:|Execution failed|Caused by:|What went wrong|> Task .* FAILED" gradle-test.log \
+            | tail -n 25 \
+            | while IFS= read -r line; do
+                echo "::error::$line"
+              done
+
+      - name: Upload Gradle log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-test-log
+          path: android/gradle-test.log
+          if-no-files-found: ignore
 
       - name: Assemble debug APK
         run: ./gradlew :app:assembleDebug --stacktrace
