@@ -1,0 +1,154 @@
+package by.automarkets.app.ui
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import by.automarkets.app.data.repository.AutomarketsRepository
+import by.automarkets.app.domain.model.BoardEntry
+import by.automarkets.app.domain.model.Route
+import by.automarkets.app.domain.model.Snapshot
+import by.automarkets.app.domain.model.Stop
+import by.automarkets.app.domain.schedule.MINSK_ZONE
+import by.automarkets.app.domain.schedule.StopState
+import by.automarkets.app.domain.schedule.StopStatus
+import by.automarkets.app.domain.schedule.computeStopState
+import by.automarkets.app.domain.schedule.minskNow
+import by.automarkets.app.domain.schedule.parseServiceMinutes
+import java.time.ZonedDateTime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class UiState(
+    val loading: Boolean = true,
+    val refreshing: Boolean = false,
+    val error: String? = null,
+    val stops: List<Stop> = emptyList(),
+    val routes: List<Route> = emptyList(),
+    val states: Map<String, StopState> = emptyMap(),
+    val board: List<BoardEntry> = emptyList(),
+    val lastUpdated: ZonedDateTime? = null,
+)
+
+class AutomarketsViewModel(
+    private val repository: AutomarketsRepository = AutomarketsRepository(),
+) : ViewModel() {
+    private val _uiState = MutableStateFlow(UiState())
+    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+
+    private var refreshJob: Job? = null
+
+    init {
+        refresh()
+        startStateTicker()
+        startPeriodicRefresh()
+    }
+
+    fun refresh() {
+        if (refreshJob?.isActive == true) return
+
+        _uiState.update { it.copy(refreshing = true, error = null) }
+        refreshJob = viewModelScope.launch {
+            try {
+                applySnapshot(repository.load())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        loading = false,
+                        refreshing = false,
+                        error = error.message ?: "Не удалось загрузить данные",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun applySnapshot(snapshot: Snapshot) {
+        val states = computeStates(snapshot.stops)
+        _uiState.update {
+            it.copy(
+                loading = false,
+                refreshing = false,
+                error = null,
+                stops = snapshot.stops,
+                routes = snapshot.routes,
+                states = states,
+                board = buildBoard(snapshot.stops, states),
+                lastUpdated = ZonedDateTime.now(MINSK_ZONE),
+            )
+        }
+    }
+
+    private fun startStateTicker() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(20_000)
+                val current = _uiState.value
+                if (current.stops.isEmpty()) continue
+
+                val states = computeStates(current.stops)
+                _uiState.update {
+                    it.copy(states = states, board = buildBoard(it.stops, states))
+                }
+            }
+        }
+    }
+
+    private fun startPeriodicRefresh() {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(60_000)
+                refresh()
+            }
+        }
+    }
+
+    private fun computeStates(stops: List<Stop>): Map<String, StopState> {
+        val now = minskNow()
+        val nowDateTime = ZonedDateTime.now(MINSK_ZONE)
+        return stops.associate { stop ->
+            stop.id to computeStopState(
+                entries = stop.entries,
+                serviceMinutes = parseServiceMinutes(stop.serviceText),
+                now = now,
+                nowDateTime = nowDateTime,
+            )
+        }
+    }
+
+    private fun buildBoard(
+        stops: List<Stop>,
+        states: Map<String, StopState>,
+    ): List<BoardEntry> =
+        stops.mapNotNull { stop ->
+            val state = states[stop.id] ?: return@mapNotNull null
+            if (state.arrival == null) return@mapNotNull null
+            if (state.status != StopStatus.ARRIVED && state.minutes == null) {
+                return@mapNotNull null
+            }
+
+            BoardEntry(
+                stop = stop,
+                state = state,
+                organization = stop.organizations.firstOrNull().orEmpty(),
+            )
+        }.sortedWith(
+            compareByDescending<BoardEntry> { it.state.status == StopStatus.ARRIVED }
+                .thenBy {
+                    if (it.state.status == StopStatus.ARRIVED) {
+                        it.state.departure?.toInstant()?.toEpochMilli() ?: Long.MAX_VALUE
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                }
+                .thenBy { it.state.minutes ?: Int.MAX_VALUE }
+                .thenBy { it.stop.address },
+        )
+}

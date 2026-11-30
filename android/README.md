@@ -1,0 +1,157 @@
+# Автолавки — Android (Kotlin)
+
+Нативное Android-приложение на **Kotlin + Jetpack Compose + osmdroid**.
+Использует тот же открытый ArcGIS-сервис, что и веб-версия:
+
+```
+https://nipd.by/elitegis/rest/services/ec_MART/VeiwmyautoMarkets/MapServer
+```
+
+Слои: `0` — остановки, `1` — маршруты. Запросы идут напрямую из приложения,
+бэкенд не нужен.
+
+## Что уже есть
+
+- карта на osmdroid с базовыми картами БЕЛГЕОДЕЗИИ (`{z}/{y}/{x}`);
+- маршруты (полилинии, цвет по организации) и остановки (маркеры трёх состояний);
+- загрузка данных через ArcGIS REST с пагинацией `resultOffset`;
+- разбор расписаний и расчёт состояния остановки (`Прибыла`, `N мин`, `N ч`, `N д`);
+- онлайн-табло: прибывшие показываются первыми с подписью **«Прибыла»**;
+- обновление данных раз в минуту, пересчёт статусов раз в 20 секунд;
+- ручное обновление, индикатор загрузки и баннер ошибки;
+- unit-тесты парсера расписания и расчёта состояния;
+- GitHub Actions: сборка debug APK и unit-тесты.
+
+Это каркас, а не полный паритет с веб-версией. Дальше добавляются поиск,
+фильтр организаций, карточка остановки/маршрута с расписанием, выбор базовой
+карты, сохранение последнего снимка данных и офлайн-тайлы.
+
+## Структура
+
+```
+android/
+  app/src/main/java/by/automarkets/app/
+    MainActivity.kt              Compose-точка входа
+    AutomarketsApplication.kt    настройка osmdroid
+    data/api/                    ArcGIS REST: модели и клиент
+    data/map/                    базовые карты и шаблон {z}/{y}/{x}
+    data/repository/             загрузка и преобразование в доменные модели
+    domain/model/                Stop, Route, BoardEntry, цвета организаций
+    domain/schedule/             парсер расписания и расчёт StopState
+    ui/                          ViewModel, карта, табло, тема
+  app/src/test/                  unit-тесты
+  gradle/libs.versions.toml      версии зависимостей
+```
+
+## Требования
+
+- **Android Studio** (рекомендуется) или JDK 17+ и Android SDK 36;
+- Android SDK Platform 36 и Build-Tools 36.0.0;
+- устройство/эмулятор Android 8.0+ (`minSdk 26`).
+
+На текущей машине JDK и Android SDK не установлены. Варианты:
+
+1. установить Android Studio и открыть папку `android/`;
+2. собирать в GitHub Actions — workflow уже лежит в
+   `.github/workflows/android.yml`.
+
+## Быстрый старт
+
+1. Открыть папку `android/` в Android Studio.
+2. Создать `android/local.properties`:
+
+```properties
+sdk.dir=C\:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
+# необязательно: публичный ключ maps.by для навигационной подложки
+MAPS_BY_KEY=...
+```
+
+`local.properties` и `keystore.properties` в Git не попадают.
+
+3. Собрать debug APK:
+
+```bash
+cd android
+chmod +x gradlew   # Linux/macOS
+./gradlew :app:assembleDebug
+```
+
+APK: `android/app/build/outputs/apk/debug/app-debug.apk`.
+
+4. Тесты:
+
+```bash
+cd android
+./gradlew :app:testDebugUnitTest
+```
+
+## Базовые карты и ключ maps.by
+
+По умолчанию используется «Мультимасштабная» карта БЕЛГЕОДЕЗИИ — она не требует
+ключа. «Навигационная» карта maps.by появится в списке, только если задан
+`MAPS_BY_KEY`. Это публичный ключ из документации maps.by; в репозиторий его
+не коммитим.
+
+osmdroid по умолчанию формирует `{z}/{x}/{y}`, а сервисы ждут `{z}/{y}/{x}`,
+поэтому используется собственный `TemplateTileSource`.
+
+## Подпись и Google Play
+
+Release-сборка подписывается, если рядом с `app/` есть `keystore.properties`:
+
+```properties
+storeFile=release.keystore
+storePassword=...
+keyAlias=automarkets
+keyPassword=...
+```
+
+Создание ключа:
+
+```bash
+keytool -genkeypair -v \
+  -keystore release.keystore \
+  -alias automarkets \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Сборка AAB:
+
+```bash
+cd android
+./gradlew :app:bundleRelease
+```
+
+Файл: `android/app/build/outputs/bundle/release/app-release.aab`.
+
+Для сборки AAB в GitHub Actions вручную (workflow `android-release.yml`) добавьте
+секреты репозитория:
+
+- `ANDROID_KEYSTORE_BASE64` — `base64` от файла `release.keystore`;
+- `ANDROID_STORE_PASSWORD`;
+- `ANDROID_KEY_ALIAS`;
+- `ANDROID_KEY_PASSWORD`.
+
+Для Play:
+
+- аккаунт Google Play Developer ($25 разово);
+- package ID `by.automarkets.app` (после публикации не меняется);
+- иконка 512×512, скриншоты, feature graphic;
+- Privacy Policy и Data Safety;
+- Play App Signing (upload key храните отдельно, в Git не коммитим);
+- `targetSdk 36` — актуальное требование на момент подготовки.
+
+## Что дальше по функциональности
+
+1. Поиск по остановкам и фильтр организаций.
+2. Карточка остановки: адрес, расписание, ближайшие прибытия.
+3. Карточка маршрута: номер, организация, расписание по адресам.
+4. Ограничение табло текущим экстентом карты.
+5. Кэш последнего снимка (Room/DataStore) и офлайн-режим.
+6. Выбор базовой карты и сохранение выбора.
+7. Геолокация «Рядом со мной» (по желанию).
+8. Подписанный AAB и загрузка в Play.
+
+## Данные
+
+Подробный контракт API и соответствие полям — в [docs/API.md](docs/API.md).
