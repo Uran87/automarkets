@@ -1,7 +1,9 @@
 package by.automarkets.app.data.map
 
+import androidx.annotation.DrawableRes
 import android.net.Uri
 import by.automarkets.app.BuildConfig
+import by.automarkets.app.R
 
 data class Basemap(
     val id: String,
@@ -10,6 +12,7 @@ data class Basemap(
     val attribution: String,
     val minZoom: Int = 7,
     val maxZoom: Int,
+    @param:DrawableRes val thumbnailRes: Int,
 )
 
 /**
@@ -29,6 +32,7 @@ object MapConfig {
                 }",
                 attribution = "© maps.by",
                 maxZoom = 17,
+                thumbnailRes = R.drawable.basemap_nav,
             ),
         )
         add(
@@ -38,6 +42,7 @@ object MapConfig {
                 tileUrl = "https://nipd.by/elitegis/ogc/ec_Belgeodesy/mmm/tile/default/default28mm/{z}/{y}/{x}",
                 attribution = "© nipd.by, Белгеодезия",
                 maxZoom = 17,
+                thumbnailRes = R.drawable.basemap_mmm,
             ),
         )
         add(
@@ -47,6 +52,7 @@ object MapConfig {
                 tileUrl = "https://nipd.by/elitegis/ogc/Base_maps/dzz_mp/tile/default/default28mm/{z}/{y}/{x}",
                 attribution = "© nipd.by, Белгеодезия",
                 maxZoom = 18,
+                thumbnailRes = R.drawable.basemap_aerial,
             ),
         )
     }

@@ -3,8 +3,11 @@ package by.automarkets.app.ui
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Location
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,12 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -86,9 +89,11 @@ import by.automarkets.app.domain.schedule.StopStatus
 import by.automarkets.app.domain.schedule.etaLabel
 import by.automarkets.app.domain.schedule.formatMinskTime
 import by.automarkets.app.domain.schedule.minutesToHHMM
-import java.time.ZonedDateTime
+import java.util.Locale
+import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import org.osmdroid.events.DelayedMapListener
+import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
@@ -97,6 +102,7 @@ import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
@@ -120,10 +126,12 @@ fun MapScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var routesOpen by remember { mutableStateOf(false) }
     var boardOpen by rememberSaveable { mutableStateOf(false) }
+    var locationInfo by remember { mutableStateOf<LocationInfo?>(null) }
     var selectedBasemap by remember { mutableStateOf(MapConfig.default) }
 
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val currentOnSelectStop by rememberUpdatedState(onSelectStop)
+    val currentStops by rememberUpdatedState(state.stops)
 
     LaunchedEffect(Unit) {
         delay(300)
@@ -134,6 +142,7 @@ fun MapScreen(
     var locationGranted by remember { mutableStateOf(context.hasLocationPermission()) }
     var locationOverlay by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
     var centeredOnUser by remember { mutableStateOf(false) }
+    val currentLocationOverlay by rememberUpdatedState(locationOverlay)
 
     fun centerOn(point: GeoPoint?) {
         if (point == null) return
@@ -231,6 +240,51 @@ fun MapScreen(
         }
     }
 
+    DisposableEffect(mapView) {
+        val receiver = object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+                val point = p ?: return false
+                val user = currentLocationOverlay?.myLocation ?: return false
+
+                val tapPoint = mapView.projection.toPixels(point, null)
+                val userPoint = mapView.projection.toPixels(user, null)
+                val radius = 48.0 * mapView.resources.displayMetrics.density.toDouble()
+                val distancePx = hypot(
+                    (tapPoint.x - userPoint.x).toDouble(),
+                    (tapPoint.y - userPoint.y).toDouble(),
+                )
+                if (distancePx > radius) return false
+
+                val nearest = currentStops.minByOrNull { stop ->
+                    distanceMeters(
+                        user.latitude,
+                        user.longitude,
+                        stop.latitude,
+                        stop.longitude,
+                    )
+                }
+                val meters = nearest?.let { stop ->
+                    distanceMeters(
+                        user.latitude,
+                        user.longitude,
+                        stop.latitude,
+                        stop.longitude,
+                    )
+                }
+                locationInfo = LocationInfo(stop = nearest, meters = meters)
+                return true
+            }
+
+            override fun longPressHelper(p: GeoPoint?): Boolean = false
+        }
+
+        val overlay = MapEventsOverlay(receiver)
+        mapView.overlays.add(overlay)
+        onDispose {
+            mapView.overlays.remove(overlay)
+        }
+    }
+
     val statusKey = state.states.values.map { it.status }
     LaunchedEffect(mapView, state.routes, state.stops, state.visibleOrgs, statusKey) {
         overlays.render(
@@ -300,29 +354,28 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        Row(
+        Button(
+            onClick = { boardOpen = true },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(16.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(bottom = 16.dp),
+            shape = RoundedCornerShape(999.dp),
         ) {
-            Button(
-                onClick = { boardOpen = true },
-                shape = RoundedCornerShape(999.dp),
-            ) {
-                Text("Онлайн-табло")
-            }
-            BasemapSelector(
-                basemap = selectedBasemap,
-                onSelect = { basemap ->
-                    selectedBasemap = basemap
-                    mapView.setTileSource(basemap.tileSource())
-                },
-            )
+            Text("Онлайн-табло")
         }
+
+        BasemapButtons(
+            selected = selectedBasemap,
+            onSelect = { basemap ->
+                selectedBasemap = basemap
+                mapView.setTileSource(basemap.tileSource())
+            },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .navigationBarsPadding()
+                .padding(end = 12.dp, bottom = 16.dp),
+        )
     }
 
     if (routesOpen) {
@@ -339,7 +392,6 @@ fun MapScreen(
     if (boardOpen) {
         BoardSheet(
             board = state.board,
-            lastUpdated = state.lastUpdated,
             onSelect = { stop ->
                 boardOpen = false
                 focusStop(stop)
@@ -353,6 +405,39 @@ fun MapScreen(
             stop = stop,
             state = state.states[stop.id],
             onDismiss = onClearSelection,
+        )
+    }
+
+    locationInfo?.let { info ->
+        AlertDialog(
+            onDismissRequest = { locationInfo = null },
+            confirmButton = {
+                TextButton(onClick = { locationInfo = null }) {
+                    Text("Понятно")
+                }
+            },
+            title = { Text("Ваше местоположение") },
+            text = {
+                Column {
+                    if (info.meters != null) {
+                        Text(
+                            text = "Ближайшая остановка автолавки в ${
+                                formatDistanceKm(info.meters)
+                            } км от вас.",
+                        )
+                    } else {
+                        Text("Остановки автолавок не найдены.")
+                    }
+                    info.stop?.let { stop ->
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            text = stop.address,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
         )
     }
 }
@@ -457,38 +542,39 @@ private fun MapTopOverlay(
 }
 
 @Composable
-private fun BasemapSelector(
-    basemap: Basemap,
+private fun BasemapButtons(
+    selected: Basemap,
     onSelect: (Basemap) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box {
-        AssistChip(
-            onClick = { expanded = true },
-            label = {
-                Text(
-                    text = basemap.title,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            colors = AssistChipDefaults.assistChipColors(
-                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                labelColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        )
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            MapConfig.basemaps.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(item.title) },
-                    onClick = {
-                        expanded = false
-                        onSelect(item)
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        MapConfig.basemaps.forEach { basemap ->
+            val active = basemap.id == selected.id
+            Surface(
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onSelect(basemap) },
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = if (active) 2.dp else 1.dp,
+                    color = if (active) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
                     },
+                ),
+                shadowElevation = if (active) 4.dp else 1.dp,
+            ) {
+                Image(
+                    painter = painterResource(basemap.thumbnailRes),
+                    contentDescription = basemap.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -581,7 +667,6 @@ private fun SearchResultsCard(
 @Composable
 private fun BoardSheet(
     board: List<BoardEntry>,
-    lastUpdated: ZonedDateTime?,
     onSelect: (Stop) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -593,25 +678,22 @@ private fun BoardSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Онлайн-табло",
+                    modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "В области карты",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
                     text = board.size.toString(),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            Text(
-                text = if (lastUpdated == null) {
-                    "В области карты · обновление каждую секунду"
-                } else {
-                    "В области карты · обновлено ${formatMinskTime(lastUpdated)}"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
@@ -915,6 +997,32 @@ private fun fitRoute(mapView: MapView, route: Route) {
     val points = route.paths.flatten().map { GeoPoint(it.latitude, it.longitude) }
     if (points.isEmpty()) return
     mapView.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), true, 80)
+}
+
+private data class LocationInfo(
+    val stop: Stop?,
+    val meters: Double?,
+)
+
+private fun distanceMeters(
+    fromLat: Double,
+    fromLon: Double,
+    toLat: Double,
+    toLon: Double,
+): Double {
+    val result = FloatArray(1)
+    Location.distanceBetween(fromLat, fromLon, toLat, toLon, result)
+    return result[0].toDouble()
+}
+
+private fun formatDistanceKm(meters: Double): String {
+    val km = meters / 1000.0
+    val locale = Locale.forLanguageTag("ru-RU")
+    return if (km < 10) {
+        String.format(locale, "%.1f", km)
+    } else {
+        String.format(locale, "%.0f", km)
+    }
 }
 
 private fun Context.hasLocationPermission(): Boolean =
