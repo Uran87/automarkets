@@ -4,8 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import by.automarkets.app.data.repository.AutomarketsRepository
 import by.automarkets.app.domain.model.BoardEntry
-import by.automarkets.app.domain.model.OrgColors
-import by.automarkets.app.domain.model.OrgFilter
 import by.automarkets.app.domain.model.Route
 import by.automarkets.app.domain.model.Snapshot
 import by.automarkets.app.domain.model.Stop
@@ -35,7 +33,6 @@ data class UiState(
     val routes: List<Route> = emptyList(),
     val states: Map<String, StopState> = emptyMap(),
     val board: List<BoardEntry> = emptyList(),
-    val organizations: List<OrgFilter> = emptyList(),
     val visibleOrgs: Set<String> = emptySet(),
     val viewport: Viewport? = null,
     val selectedStop: Stop? = null,
@@ -49,7 +46,6 @@ class AutomarketsViewModel(
     val uiState: StateFlow<UiState> = _uiState.asStateFlow()
 
     private var refreshJob: Job? = null
-    private var orgsInitialized = false
 
     init {
         refresh()
@@ -90,34 +86,6 @@ class AutomarketsViewModel(
         }
     }
 
-    fun toggleOrg(name: String) {
-        _uiState.update { current ->
-            val next = if (name in current.visibleOrgs) {
-                current.visibleOrgs - name
-            } else {
-                current.visibleOrgs + name
-            }
-            current.copy(
-                visibleOrgs = next,
-                board = buildBoard(current.stops, current.states, current.viewport, next),
-            )
-        }
-    }
-
-    fun setAllOrgs(visible: Boolean) {
-        _uiState.update { current ->
-            val next = if (visible) {
-                current.organizations.map { it.name }.toSet()
-            } else {
-                emptySet()
-            }
-            current.copy(
-                visibleOrgs = next,
-                board = buildBoard(current.stops, current.states, current.viewport, next),
-            )
-        }
-    }
-
     fun selectStop(stop: Stop) {
         _uiState.update { it.copy(selectedStop = stop) }
     }
@@ -127,30 +95,9 @@ class AutomarketsViewModel(
     }
 
     private fun applySnapshot(snapshot: Snapshot) {
-        val organizations = snapshot.routes
-            .groupingBy { it.organization }
-            .eachCount()
-            .map { (name, count) ->
-                OrgFilter(
-                    name = name,
-                    count = count,
-                    color = OrgColors.forOrg(name),
-                )
-            }
-            .sortedBy { it.name }
-
-        val previous = _uiState.value
-        val allNames = organizations.map { it.name }.toSet()
-        val visibleOrgs = if (!orgsInitialized) {
-            allNames
-        } else {
-            val previousNames = previous.organizations.map { it.name }.toSet()
-            val retained = previous.visibleOrgs.filter { it in allNames }.toSet()
-            retained + (allNames - previousNames)
-        }
-        orgsInitialized = true
-
+        val visibleOrgs = snapshot.routes.map { it.organization }.toSet()
         val states = computeStates(snapshot.stops)
+        val previous = _uiState.value
         val selectedStop = previous.selectedStop?.let { old ->
             snapshot.stops.firstOrNull { it.id == old.id }
         }
@@ -164,7 +111,6 @@ class AutomarketsViewModel(
                 routes = snapshot.routes,
                 states = states,
                 board = buildBoard(snapshot.stops, states, it.viewport, visibleOrgs),
-                organizations = organizations,
                 visibleOrgs = visibleOrgs,
                 selectedStop = selectedStop,
                 lastUpdated = ZonedDateTime.now(MINSK_ZONE),

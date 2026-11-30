@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,18 +30,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,8 +61,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,23 +73,21 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import by.automarkets.app.R
 import by.automarkets.app.data.map.Basemap
 import by.automarkets.app.data.map.MapConfig
 import by.automarkets.app.data.map.tileSource
 import by.automarkets.app.domain.model.BoardEntry
-import by.automarkets.app.domain.model.OrgFilter
 import by.automarkets.app.domain.model.Route
 import by.automarkets.app.domain.model.Stop
 import by.automarkets.app.domain.model.Viewport
 import by.automarkets.app.domain.schedule.DAY_LABELS
-import by.automarkets.app.domain.schedule.MINSK_ZONE
 import by.automarkets.app.domain.schedule.StopState
 import by.automarkets.app.domain.schedule.StopStatus
 import by.automarkets.app.domain.schedule.etaLabel
 import by.automarkets.app.domain.schedule.formatMinskTime
 import by.automarkets.app.domain.schedule.minutesToHHMM
 import java.time.ZonedDateTime
-import kotlinx.coroutines.delay
 import org.osmdroid.events.DelayedMapListener
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
@@ -105,8 +109,6 @@ fun MapScreen(
     state: UiState,
     onRefresh: () -> Unit,
     onViewportChanged: (Viewport) -> Unit,
-    onToggleOrg: (String) -> Unit,
-    onSetAllOrgs: (Boolean) -> Unit,
     onSelectStop: (Stop) -> Unit,
     onClearSelection: () -> Unit,
 ) {
@@ -114,11 +116,9 @@ fun MapScreen(
     val overlays = remember(mapView) { MapOverlayController(mapView) }
     val focusManager = LocalFocusManager.current
 
-    var clock by remember { mutableStateOf("") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var filterOpen by remember { mutableStateOf(false) }
     var routesOpen by remember { mutableStateOf(false) }
-    var boardExpanded by rememberSaveable { mutableStateOf(true) }
+    var boardExpanded by rememberSaveable { mutableStateOf(false) }
     var selectedBasemap by remember { mutableStateOf(MapConfig.default) }
 
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
@@ -192,13 +192,6 @@ fun MapScreen(
         currentOnSelectStop(stop)
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            clock = formatMinskTime(ZonedDateTime.now(MINSK_ZONE))
-            delay(1_000)
-        }
-    }
-
     DisposableEffect(mapView) {
         fun publishViewport() {
             val box = mapView.boundingBox ?: return
@@ -253,110 +246,68 @@ fun MapScreen(
         }
     }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            MapTopBar(
-                clock = clock,
-                refreshing = state.refreshing,
-                onRefresh = onRefresh,
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                visibleCount = state.visibleOrgs.size,
-                totalOrgs = state.organizations.size,
-                onFilterClick = { filterOpen = true },
-                onRoutesClick = { routesOpen = true },
-                onLocationClick = {
-                    if (locationGranted) {
-                        enableLocation()
-                    } else {
-                        locationPermissionLauncher.launch(
-                            arrayOf(
-                                Manifest.permission.ACCESS_FINE_LOCATION,
-                                Manifest.permission.ACCESS_COARSE_LOCATION,
-                            ),
-                        )
-                    }
-                },
-                basemap = selectedBasemap,
-                onBasemapSelected = { basemap ->
-                    selectedBasemap = basemap
-                    mapView.setTileSource(basemap.tileSource())
-                },
-            )
-        },
-    ) { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            AndroidView(
-                factory = { mapView },
-                modifier = Modifier.fillMaxSize(),
-            )
+    Box(modifier = Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { mapView },
+            modifier = Modifier.fillMaxSize(),
+        )
 
-            if (state.loading) {
-                Column(
-                    modifier = Modifier.align(Alignment.Center),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CircularProgressIndicator()
-                    Text(
-                        text = "Загружаем данные сервиса…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        if (state.loading) {
+            Column(
+                modifier = Modifier.align(Alignment.Center),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator()
+                Text(
+                    text = "Загружаем данные сервиса…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        MapTopOverlay(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            onLocationClick = {
+                if (locationGranted) {
+                    enableLocation()
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                        ),
                     )
                 }
-            }
+            },
+            onRoutesClick = { routesOpen = true },
+            basemap = selectedBasemap,
+            onBasemapSelected = { basemap ->
+                selectedBasemap = basemap
+                mapView.setTileSource(basemap.tileSource())
+            },
+            searchResults = searchResults,
+            onSearchSelect = { stop ->
+                focusManager.clearFocus()
+                searchQuery = ""
+                focusStop(stop)
+            },
+            error = state.error,
+            onRetry = onRefresh,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
-            if (searchQuery.length >= 2) {
-                SearchResultsCard(
-                    query = searchQuery,
-                    results = searchResults,
-                    onSelect = { stop ->
-                        focusManager.clearFocus()
-                        searchQuery = ""
-                        focusStop(stop)
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(8.dp),
-                )
-            }
-
-            state.error?.let { message ->
-                ErrorBanner(
-                    message = message,
-                    onRetry = onRefresh,
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(12.dp),
-                )
-            }
-
-            ArrivalsCard(
-                board = state.board,
-                lastUpdated = state.lastUpdated,
-                expanded = boardExpanded,
-                onToggleExpanded = { boardExpanded = !boardExpanded },
-                onSelect = focusStop,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding(),
-            )
-        }
-    }
-
-    if (filterOpen) {
-        OrgFilterSheet(
-            organizations = state.organizations,
-            visibleOrgs = state.visibleOrgs,
-            onToggle = onToggleOrg,
-            onShowAll = { onSetAllOrgs(true) },
-            onHideAll = { onSetAllOrgs(false) },
-            onDismiss = { filterOpen = false },
+        ArrivalsCard(
+            board = state.board,
+            lastUpdated = state.lastUpdated,
+            expanded = boardExpanded,
+            onToggleExpanded = { boardExpanded = !boardExpanded },
+            onSelect = focusStop,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
         )
     }
 
@@ -381,125 +332,128 @@ fun MapScreen(
 }
 
 @Composable
-private fun MapTopBar(
-    clock: String,
-    refreshing: Boolean,
-    onRefresh: () -> Unit,
+private fun MapTopOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
-    visibleCount: Int,
-    totalOrgs: Int,
-    onFilterClick: () -> Unit,
-    onRoutesClick: () -> Unit,
     onLocationClick: () -> Unit,
+    onRoutesClick: () -> Unit,
     basemap: Basemap,
     onBasemapSelected: (Basemap) -> Unit,
+    searchResults: List<Stop>,
+    onSearchSelect: (Stop) -> Unit,
+    error: String?,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var basemapMenu by remember { mutableStateOf(false) }
 
-    Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-        shadowElevation = 3.dp,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Автолавки",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "Маршруты и остановки",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                if (refreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-
-                Text(
-                    text = clock,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                TextButton(onClick = onRefresh) {
-                    Text("Обновить")
-                }
-            }
-
-            Spacer(Modifier.size(4.dp))
-
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 placeholder = { Text("Поиск остановки") },
                 singleLine = true,
+                shape = RoundedCornerShape(14.dp),
                 textStyle = MaterialTheme.typography.bodySmall,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
             )
 
-            Spacer(Modifier.size(6.dp))
+            Spacer(Modifier.width(8.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                shadowElevation = 6.dp,
             ) {
-                AssistChip(
-                    onClick = onFilterClick,
-                    label = { Text("Фильтр $visibleCount/$totalOrgs") },
-                )
-                AssistChip(
-                    onClick = onRoutesClick,
-                    label = { Text("Маршруты") },
-                )
-                AssistChip(
-                    onClick = onLocationClick,
-                    label = { Text("Я на карте") },
-                )
-                Box {
-                    AssistChip(
-                        onClick = { basemapMenu = true },
-                        label = {
-                            Text(
-                                text = basemap.title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+                IconButton(onClick = onLocationClick) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_my_location),
+                        contentDescription = "Я на карте",
+                        tint = MaterialTheme.colorScheme.primary,
                     )
-                    DropdownMenu(
-                        expanded = basemapMenu,
-                        onDismissRequest = { basemapMenu = false },
-                    ) {
-                        MapConfig.basemaps.forEach { item ->
-                            DropdownMenuItem(
-                                text = { Text(item.title) },
-                                onClick = {
-                                    basemapMenu = false
-                                    onBasemapSelected(item)
-                                },
-                            )
-                        }
+                }
+            }
+        }
+
+        Spacer(Modifier.size(6.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AssistChip(
+                onClick = onRoutesClick,
+                label = { Text("Маршруты") },
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                    labelColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            )
+            Box {
+                AssistChip(
+                    onClick = { basemapMenu = true },
+                    label = {
+                        Text(
+                            text = basemap.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    colors = AssistChipDefaults.assistChipColors(
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                        labelColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                )
+                DropdownMenu(
+                    expanded = basemapMenu,
+                    onDismissRequest = { basemapMenu = false },
+                ) {
+                    MapConfig.basemaps.forEach { item ->
+                        DropdownMenuItem(
+                            text = { Text(item.title) },
+                            onClick = {
+                                basemapMenu = false
+                                onBasemapSelected(item)
+                            },
+                        )
                     }
                 }
             }
+        }
+
+        error?.let { message ->
+            Spacer(Modifier.size(6.dp))
+            ErrorBanner(message = message, onRetry = onRetry)
+        }
+
+        if (query.length >= 2) {
+            Spacer(Modifier.size(6.dp))
+            SearchResultsCard(
+                query = query,
+                results = searchResults,
+                onSelect = onSearchSelect,
+            )
         }
     }
 }
@@ -605,62 +559,114 @@ private fun ArrivalsCard(
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Онлайн-табло",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
+        Column(
+            modifier = Modifier
+                .animateContentSize()
+                .padding(12.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .pointerInput(expanded) {
+                        var total = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { total = 0f },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                total += dragAmount
+                            },
+                            onDragCancel = { total = 0f },
+                            onDragEnd = {
+                                if (total <= -40f && !expanded) {
+                                    onToggleExpanded()
+                                } else if (total >= 40f && expanded) {
+                                    onToggleExpanded()
+                                }
+                            },
+                        )
+                    }
+                    .clickable { onToggleExpanded() },
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(bottom = 6.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MutedColor.copy(alpha = 0.35f)),
                 )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = board.size.toString(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.width(8.dp))
-                TextButton(onClick = onToggleExpanded) {
-                    Text(if (expanded) "Свернуть" else "Развернуть")
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Онлайн-табло",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = board.size.toString(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (expanded) "▾" else "▴",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            text = if (lastUpdated == null) {
+                                "В области карты · обновление каждую секунду"
+                            } else {
+                                "В области карты · обновлено ${formatMinskTime(lastUpdated)}"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-            Text(
-                text = if (lastUpdated == null) {
-                    "В области карты · обновление каждую секунду"
-                } else {
-                    "В области карты · обновлено ${formatMinskTime(lastUpdated)}"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             if (board.isEmpty()) {
-                Text(
-                    text = "В области карты нет остановок с автолавкой или ожидаемым прибытием.",
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else if (!expanded) {
-                BoardRow(entry = board.first(), onClick = { onSelect(board.first().stop) })
-                if (board.size > 1) {
+                if (expanded) {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                     Text(
-                        text = "Ещё ${board.size - 1} остановок в области карты",
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "Нет остановок в области карты",
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 220.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    items(
-                        items = board.take(10),
-                        key = { it.stop.id },
-                    ) { entry ->
-                        BoardRow(entry = entry, onClick = { onSelect(entry.stop) })
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                if (!expanded) {
+                    BoardRow(entry = board.first(), onClick = { onSelect(board.first().stop) })
+                    if (board.size > 1) {
+                        Text(
+                            text = "Ещё ${board.size - 1} остановок в области карты",
+                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 220.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        items(
+                            items = board.take(10),
+                            key = { it.stop.id },
+                        ) { entry ->
+                            BoardRow(entry = entry, onClick = { onSelect(entry.stop) })
+                        }
                     }
                 }
             }
@@ -853,74 +859,6 @@ private fun StatusBadge(state: StopState?) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OrgFilterSheet(
-    organizations: List<OrgFilter>,
-    visibleOrgs: Set<String>,
-    onToggle: (String) -> Unit,
-    onShowAll: () -> Unit,
-    onHideAll: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Организации",
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                TextButton(onClick = onShowAll) { Text("Все") }
-                TextButton(onClick = onHideAll) { Text("Скрыть") }
-            }
-
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 480.dp),
-            ) {
-                items(organizations, key = { it.name }) { org ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onToggle(org.name) }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(
-                            checked = org.name in visibleOrgs,
-                            onCheckedChange = null,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(Color(org.color), CircleShape),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = org.name,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            Text(
-                                text = "${org.count} маршрутов",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.size(24.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun RoutesSheet(
     routes: List<Route>,
     onSelect: (Route) -> Unit,
@@ -953,7 +891,6 @@ private fun RoutesSheet(
                     ) {
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
                                 .size(width = 4.dp, height = 28.dp)
                                 .background(Color(route.color), RoundedCornerShape(2.dp)),
                         )

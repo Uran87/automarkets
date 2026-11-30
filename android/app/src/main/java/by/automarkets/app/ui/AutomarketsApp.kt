@@ -13,8 +13,6 @@ fun AutomarketsApp(vm: AutomarketsViewModel = viewModel()) {
         state = state,
         onRefresh = vm::refresh,
         onViewportChanged = vm::onViewportChanged,
-        onToggleOrg = vm::toggleOrg,
-        onSetAllOrgs = vm::setAllOrgs,
         onSelectStop = vm::selectStop,
         onClearSelection = vm::clearSelection,
     )
