@@ -717,48 +717,76 @@ private fun StopDetailsSheet(
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
 
-            Text(
-                text = "Расписание",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.size(6.dp))
+            var scheduleExpanded by remember(stop.id) { mutableStateOf(false) }
 
-            if (stop.entries.isEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { scheduleExpanded = !scheduleExpanded }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = "Расписание не указано",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Расписание",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            } else {
-                stop.entries
-                    .sortedWith(compareBy({ it.day }, { it.start }))
-                    .forEach { entry ->
-                        Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    text = DAY_LABELS[entry.day],
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = "${minutesToHHMM(entry.start)}–${minutesToHHMM(entry.end)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                if (stop.entries.isNotEmpty()) {
+                    Text(
+                        text = stop.entries.size.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    text = if (scheduleExpanded) "▾" else "▸",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (scheduleExpanded) {
+                Spacer(Modifier.size(6.dp))
+
+                if (stop.entries.isEmpty()) {
+                    Text(
+                        text = "Расписание не указано",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    stop.entries
+                        .sortedWith(compareBy({ it.day }, { it.start }))
+                        .forEach { entry ->
+                            Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = DAY_LABELS[entry.day],
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "${minutesToHHMM(entry.start)}–${minutesToHHMM(entry.end)}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (entry.org.isNotBlank()) {
+                                    Text(
+                                        text = entry.org,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
-                            if (entry.org.isNotBlank()) {
-                                Text(
-                                    text = entry.org,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            HorizontalDivider()
                         }
-                        HorizontalDivider()
-                    }
+                }
             }
         }
     }
