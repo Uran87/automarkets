@@ -42,7 +42,6 @@ import { BasemapSwitcher } from './ui/basemaps';
 import { OnlineBoard, type BoardItem } from './ui/board';
 import { Panel, type OrgView, type RouteView } from './ui/panel';
 import { Popup } from './ui/popup';
-import { PresentationViewer } from './ui/presentation';
 import { StopSearch } from './ui/search';
 
 type StopFeature = Feature<Point>;
@@ -186,8 +185,6 @@ const board = new OnlineBoard(() => {
   panel.close();
   refreshBoard();
 });
-
-new PresentationViewer();
 
 /* ------------------------------------------------------------------ */
 /* Выбор объектов и попап                                             */
@@ -767,8 +764,6 @@ async function loadData(initial: boolean): Promise<void> {
       refreshBoard();
       loaderEl.hidden = true;
     }
-
-    if (!initial) showToast('Данные обновлены');
   } catch (error) {
     if (initial) showLoadError(error);
     else showToast('Не удалось обновить данные. Показаны последние загруженные.');
