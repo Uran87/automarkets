@@ -11,7 +11,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,8 +30,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -80,7 +78,6 @@ import by.automarkets.app.data.map.Basemap
 import by.automarkets.app.data.map.MapConfig
 import by.automarkets.app.data.map.tileSource
 import by.automarkets.app.domain.model.BoardEntry
-import by.automarkets.app.domain.model.Route
 import by.automarkets.app.domain.model.Stop
 import by.automarkets.app.domain.model.Viewport
 import by.automarkets.app.domain.schedule.DAY_LABELS
@@ -90,19 +87,15 @@ import by.automarkets.app.domain.schedule.etaLabel
 import by.automarkets.app.domain.schedule.formatMinskTime
 import by.automarkets.app.domain.schedule.minutesToHHMM
 import java.util.Locale
-import kotlin.math.hypot
 import kotlinx.coroutines.delay
 import org.osmdroid.events.DelayedMapListener
-import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
-import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
@@ -124,9 +117,9 @@ fun MapScreen(
     val focusManager = LocalFocusManager.current
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var routesOpen by remember { mutableStateOf(false) }
     var boardOpen by rememberSaveable { mutableStateOf(false) }
     var locationInfo by remember { mutableStateOf<LocationInfo?>(null) }
+    var pendingLocationInfo by remember { mutableStateOf(false) }
     var selectedBasemap by remember { mutableStateOf(MapConfig.default) }
 
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
@@ -142,13 +135,34 @@ fun MapScreen(
     var locationGranted by remember { mutableStateOf(context.hasLocationPermission()) }
     var locationOverlay by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
     var centeredOnUser by remember { mutableStateOf(false) }
-    val currentLocationOverlay by rememberUpdatedState(locationOverlay)
 
     fun centerOn(point: GeoPoint?) {
         if (point == null) return
         mapView.controller.animateTo(point)
         mapView.controller.setZoom(15.0)
         centeredOnUser = true
+    }
+
+    fun showNearestStopInfo(): Boolean {
+        val user = locationOverlay?.myLocation ?: return false
+        val nearest = currentStops.minByOrNull { stop ->
+            distanceMeters(
+                user.latitude,
+                user.longitude,
+                stop.latitude,
+                stop.longitude,
+            )
+        }
+        val meters = nearest?.let { stop ->
+            distanceMeters(
+                user.latitude,
+                user.longitude,
+                stop.latitude,
+                stop.longitude,
+            )
+        }
+        locationInfo = LocationInfo(stop = nearest, meters = meters)
+        return true
     }
 
     fun enableLocation() {
@@ -162,6 +176,10 @@ fun MapScreen(
                 mapView.post {
                     if (!centeredOnUser) {
                         centerOn(overlay.myLocation)
+                    }
+                    if (pendingLocationInfo) {
+                        pendingLocationInfo = false
+                        showNearestStopInfo()
                     }
                 }
             }
@@ -179,7 +197,14 @@ fun MapScreen(
             result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         locationGranted = granted
-        if (granted) enableLocation()
+        if (granted) {
+            enableLocation()
+            if (pendingLocationInfo && showNearestStopInfo()) {
+                pendingLocationInfo = false
+            }
+        } else {
+            pendingLocationInfo = false
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -240,51 +265,6 @@ fun MapScreen(
         }
     }
 
-    DisposableEffect(mapView) {
-        val receiver = object : MapEventsReceiver {
-            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
-                val point = p ?: return false
-                val user = currentLocationOverlay?.myLocation ?: return false
-
-                val tapPoint = mapView.projection.toPixels(point, null)
-                val userPoint = mapView.projection.toPixels(user, null)
-                val radius = 48.0 * mapView.resources.displayMetrics.density.toDouble()
-                val distancePx = hypot(
-                    (tapPoint.x - userPoint.x).toDouble(),
-                    (tapPoint.y - userPoint.y).toDouble(),
-                )
-                if (distancePx > radius) return false
-
-                val nearest = currentStops.minByOrNull { stop ->
-                    distanceMeters(
-                        user.latitude,
-                        user.longitude,
-                        stop.latitude,
-                        stop.longitude,
-                    )
-                }
-                val meters = nearest?.let { stop ->
-                    distanceMeters(
-                        user.latitude,
-                        user.longitude,
-                        stop.latitude,
-                        stop.longitude,
-                    )
-                }
-                locationInfo = LocationInfo(stop = nearest, meters = meters)
-                return true
-            }
-
-            override fun longPressHelper(p: GeoPoint?): Boolean = false
-        }
-
-        val overlay = MapEventsOverlay(receiver)
-        mapView.overlays.add(overlay)
-        onDispose {
-            mapView.overlays.remove(overlay)
-        }
-    }
-
     val statusKey = state.states.values.map { it.status }
     LaunchedEffect(mapView, state.routes, state.stops, state.visibleOrgs, statusKey) {
         overlays.render(
@@ -333,7 +313,11 @@ fun MapScreen(
             onLocationClick = {
                 if (locationGranted) {
                     enableLocation()
+                    if (!showNearestStopInfo()) {
+                        pendingLocationInfo = true
+                    }
                 } else {
+                    pendingLocationInfo = true
                     locationPermissionLauncher.launch(
                         arrayOf(
                             Manifest.permission.ACCESS_FINE_LOCATION,
@@ -342,7 +326,6 @@ fun MapScreen(
                     )
                 }
             },
-            onRoutesClick = { routesOpen = true },
             searchResults = searchResults,
             onSearchSelect = { stop ->
                 focusManager.clearFocus()
@@ -378,17 +361,6 @@ fun MapScreen(
         )
     }
 
-    if (routesOpen) {
-        RoutesSheet(
-            routes = state.routes,
-            onSelect = { route ->
-                fitRoute(mapView, route)
-                routesOpen = false
-            },
-            onDismiss = { routesOpen = false },
-        )
-    }
-
     if (boardOpen) {
         BoardSheet(
             board = state.board,
@@ -412,9 +384,30 @@ fun MapScreen(
         AlertDialog(
             onDismissRequest = { locationInfo = null },
             confirmButton = {
-                TextButton(onClick = { locationInfo = null }) {
-                    Text("Понятно")
+                val stop = info.stop
+                if (stop != null) {
+                    TextButton(
+                        onClick = {
+                            locationInfo = null
+                            focusStop(stop)
+                        },
+                    ) {
+                        Text("Показать")
+                    }
+                } else {
+                    TextButton(onClick = { locationInfo = null }) {
+                        Text("Понятно")
+                    }
                 }
+            },
+            dismissButton = if (info.stop != null) {
+                {
+                    TextButton(onClick = { locationInfo = null }) {
+                        Text("Закрыть")
+                    }
+                }
+            } else {
+                null
             },
             title = { Text("Ваше местоположение") },
             text = {
@@ -447,7 +440,6 @@ private fun MapTopOverlay(
     query: String,
     onQueryChange: (String) -> Unit,
     onLocationClick: () -> Unit,
-    onRoutesClick: () -> Unit,
     searchResults: List<Stop>,
     onSearchSelect: (Stop) -> Unit,
     error: String?,
@@ -505,24 +497,6 @@ private fun MapTopOverlay(
                     )
                 }
             }
-        }
-
-        Spacer(Modifier.size(6.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            AssistChip(
-                onClick = onRoutesClick,
-                label = { Text("Маршруты") },
-                colors = AssistChipDefaults.assistChipColors(
-                    containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    labelColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            )
         }
 
         error?.let { message ->
@@ -670,6 +644,9 @@ private fun BoardSheet(
     onSelect: (Stop) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val maxListHeight = (screenHeightDp * 0.4f).dp - 72.dp
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -708,7 +685,7 @@ private fun BoardSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 560.dp),
+                        .heightIn(max = maxListHeight),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     items(board, key = { it.stop.id }) { entry ->
@@ -930,73 +907,6 @@ private fun StatusBadge(state: StopState?) {
             fontWeight = FontWeight.Bold,
         )
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RoutesSheet(
-    routes: List<Route>,
-    onSelect: (Route) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Text(
-                text = "Маршруты",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.size(8.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 560.dp),
-            ) {
-                items(routes, key = { it.id }) { route ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onSelect(route) }
-                            .padding(vertical = 8.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 4.dp, height = 28.dp)
-                                .background(Color(route.color), RoundedCornerShape(2.dp)),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Маршрут ${route.number.ifBlank { "б/н" }}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = route.organization,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    HorizontalDivider()
-                }
-            }
-            Spacer(Modifier.size(24.dp))
-        }
-    }
-}
-
-private fun fitRoute(mapView: MapView, route: Route) {
-    val points = route.paths.flatten().map { GeoPoint(it.latitude, it.longitude) }
-    if (points.isEmpty()) return
-    mapView.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), true, 80)
 }
 
 private data class LocationInfo(
