@@ -102,7 +102,10 @@ function presentationPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // В сборке используем относительные пути, чтобы приложение работало
+  // и на корне, и на вложенном пути (HOME_PAGE задаётся в Docker).
+  base: command === 'build' ? './' : '/',
   plugins: [presentationPlugin()],
   server: {
     port: 5173,
@@ -111,4 +114,4 @@ export default defineConfig({
   build: {
     target: 'es2022',
   },
-});
+}));
