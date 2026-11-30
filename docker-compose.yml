@@ -5,8 +5,6 @@ services:
       dockerfile: Dockerfile
     image: automarkets:latest
     container_name: automarkets
-    environment:
-      HOME_PAGE: "${HOME_PAGE:-/}"
     ports:
       - "8088:80"
     restart: unless-stopped

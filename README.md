@@ -89,52 +89,6 @@ Nginx отдаёт `index.html` без кеширования, а хеширов
 по адресу `/presentation/index.html`. Запросы к внешним ГИС-сервисам выполняет браузер, поэтому доступ
 в интернет нужен компьютеру пользователя, а не контейнеру.
 
-### Базовый путь (HOME_PAGE)
-
-Если приложение открывается не с корня домена, а с вложенного пути, задайте
-переменную окружения `HOME_PAGE` при запуске контейнера — пересобирать образ
-под каждый путь не нужно:
-
-```bash
-HOME_PAGE=/automarkets/ docker compose up -d
-```
-
-В `docker-compose.yml` уже есть значение по умолчанию:
-
-```yaml
-environment:
-  HOME_PAGE: "${HOME_PAGE:-/}"
-```
-
-Можно также положить `HOME_PAGE=/automarkets/` в `.env` рядом с compose-файлом.
-Ведущий и завершающий слэш добавляются автоматически, поэтому допустимы оба
-варианта: `/automarkets` и `/automarkets/`.
-
-При старте контейнер:
-
-1. прописывает `<base href="/automarkets/">` в `index.html`;
-2. генерирует конфигурацию nginx с поддержкой этого префикса.
-
-Работают оба варианта проксирования:
-
-- внешний прокси передаёт путь **с** префиксом (`/automarkets/assets/...`) —
-  nginx сам убирает префикс;
-- внешний прокси **срезает** префикс (`/assets/...`) — приложение всё равно
-  запрашивает файлы по правильному адресу благодаря `<base>`.
-
-Проверка при вложенном пути: `http://localhost:8088/automarkets/healthz`
-(и `.../automarkets/` — сама карта).
-
-Без compose:
-
-```bash
-docker build -t automarkets .
-docker run -d --name automarkets -p 8088:80 -e HOME_PAGE=/automarkets/ automarkets
-```
-
-Для статического хостинга без Docker (папка `dist/`) базовый путь задаётся
-средствами самого хостинга, либо сборкой с `vite build --base=/automarkets/`.
-
 ## Как это работает
 
 ### Данные
@@ -252,8 +206,7 @@ docker run -d --name automarkets -p 8088:80 -e HOME_PAGE=/automarkets/ automarke
 index.html            разметка интерфейса
 Dockerfile            сборка приложения и запуск в Docker
 docker-compose.yml    запуск через Docker Compose
-docker-entrypoint.d/  настройка HOME_PAGE при старте контейнера
-nginx.conf            шаблон конфигурации nginx для статики
+nginx.conf            конфигурация nginx для статики
 presentation/         презентация deck-editable-new и её HTML-превью
 src/
   main.ts             создание карты, загрузка данных, события, таймеры

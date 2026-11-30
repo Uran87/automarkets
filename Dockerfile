@@ -22,17 +22,7 @@ RUN npm run build
 # Раздача готовой статики через nginx
 FROM nginx:stable-alpine AS runtime
 
-# Базовый путь задаётся при старте контейнера: HOME_PAGE=/automarkets/
-ENV HOME_PAGE=/
-
-COPY nginx.conf /etc/nginx/automarkets/nginx.conf.template
-COPY docker-entrypoint.d/40-home-page.sh /docker-entrypoint.d/40-home-page.sh
-
-RUN sed -i 's/\r$//' \
-      /docker-entrypoint.d/40-home-page.sh \
-      /etc/nginx/automarkets/nginx.conf.template \
-    && chmod +x /docker-entrypoint.d/40-home-page.sh
-
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist /usr/share/nginx/html
 
 EXPOSE 80

@@ -14,8 +14,8 @@ export class PresentationViewer {
   private readonly preziClose = must<HTMLButtonElement>('prezi-close');
   private readonly preziLink = must<HTMLButtonElement>('prezi-link');
   private readonly preziFrame = must<HTMLIFrameElement>('prezi-frame');
-  private readonly source = 'presentation/index.html';
-  private readonly preziSource = 'presentation/prezi.html';
+  private readonly source = '/presentation/index.html';
+  private readonly preziSource = '/presentation/prezi.html';
 
   private open = false;
   private preziOpen = false;
