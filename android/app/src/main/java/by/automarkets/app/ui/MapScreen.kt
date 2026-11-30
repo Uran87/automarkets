@@ -5,10 +5,8 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -88,12 +86,14 @@ import by.automarkets.app.domain.schedule.etaLabel
 import by.automarkets.app.domain.schedule.formatMinskTime
 import by.automarkets.app.domain.schedule.minutesToHHMM
 import java.time.ZonedDateTime
+import kotlinx.coroutines.delay
 import org.osmdroid.events.DelayedMapListener
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
@@ -118,11 +118,16 @@ fun MapScreen(
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var routesOpen by remember { mutableStateOf(false) }
-    var boardExpanded by rememberSaveable { mutableStateOf(false) }
+    var boardOpen by rememberSaveable { mutableStateOf(false) }
     var selectedBasemap by remember { mutableStateOf(MapConfig.default) }
 
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val currentOnSelectStop by rememberUpdatedState(onSelectStop)
+
+    LaunchedEffect(Unit) {
+        delay(300)
+        focusManager.clearFocus(force = true)
+    }
 
     val context = LocalContext.current
     var locationGranted by remember { mutableStateOf(context.hasLocationPermission()) }
@@ -299,16 +304,16 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        ArrivalsCard(
-            board = state.board,
-            lastUpdated = state.lastUpdated,
-            expanded = boardExpanded,
-            onToggleExpanded = { boardExpanded = !boardExpanded },
-            onSelect = focusStop,
+        Button(
+            onClick = { boardOpen = true },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .navigationBarsPadding(),
-        )
+                .navigationBarsPadding()
+                .padding(16.dp),
+            shape = RoundedCornerShape(999.dp),
+        ) {
+            Text("Онлайн-табло · ${state.board.size}")
+        }
     }
 
     if (routesOpen) {
@@ -319,6 +324,18 @@ fun MapScreen(
                 routesOpen = false
             },
             onDismiss = { routesOpen = false },
+        )
+    }
+
+    if (boardOpen) {
+        BoardSheet(
+            board = state.board,
+            lastUpdated = state.lastUpdated,
+            onSelect = { stop ->
+                boardOpen = false
+                focusStop(stop)
+            },
+            onDismiss = { boardOpen = false },
         )
     }
 
@@ -540,136 +557,64 @@ private fun SearchResultsCard(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArrivalsCard(
+private fun BoardSheet(
     board: List<BoardEntry>,
     lastUpdated: ZonedDateTime?,
-    expanded: Boolean,
-    onToggleExpanded: () -> Unit,
     onSelect: (Stop) -> Unit,
-    modifier: Modifier = Modifier,
+    onDismiss: () -> Unit,
 ) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
-        Column(
-            modifier = Modifier
-                .animateContentSize()
-                .padding(12.dp),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .pointerInput(expanded) {
-                        var total = 0f
-                        detectVerticalDragGestures(
-                            onDragStart = { total = 0f },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                total += dragAmount
-                            },
-                            onDragCancel = { total = 0f },
-                            onDragEnd = {
-                                if (total <= -40f && !expanded) {
-                                    onToggleExpanded()
-                                } else if (total >= 40f && expanded) {
-                                    onToggleExpanded()
-                                }
-                            },
-                        )
-                    }
-                    .clickable { onToggleExpanded() },
-            ) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 6.dp)
-                        .size(width = 36.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(MutedColor.copy(alpha = 0.35f)),
+        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Онлайн-табло",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "Онлайн-табло",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = board.size.toString(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = if (expanded) "▾" else "▴",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Text(
-                            text = if (lastUpdated == null) {
-                                "В области карты · обновление каждую секунду"
-                            } else {
-                                "В области карты · обновлено ${formatMinskTime(lastUpdated)}"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = board.size.toString(),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
+            Text(
+                text = if (lastUpdated == null) {
+                    "В области карты · обновление каждую секунду"
+                } else {
+                    "В области карты · обновлено ${formatMinskTime(lastUpdated)}"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             if (board.isEmpty()) {
-                if (expanded) {
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                    Text(
-                        text = "Нет остановок в области карты",
-                        modifier = Modifier.padding(vertical = 6.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "В области карты нет остановок с автолавкой или ожидаемым прибытием.",
+                    modifier = Modifier.padding(vertical = 16.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                if (!expanded) {
-                    BoardRow(entry = board.first(), onClick = { onSelect(board.first().stop) })
-                    if (board.size > 1) {
-                        Text(
-                            text = "Ещё ${board.size - 1} остановок в области карты",
-                            modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.heightIn(max = 220.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        items(
-                            items = board.take(10),
-                            key = { it.stop.id },
-                        ) { entry ->
-                            BoardRow(entry = entry, onClick = { onSelect(entry.stop) })
-                        }
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    items(board, key = { it.stop.id }) { entry ->
+                        BoardRow(entry = entry, onClick = { onSelect(entry.stop) })
                     }
                 }
             }
+            Spacer(Modifier.size(24.dp))
         }
     }
 }
@@ -943,6 +888,7 @@ private fun rememberMapView(): MapView {
         MapView(context).apply {
             setTileSource(MapConfig.default.tileSource())
             setMultiTouchControls(true)
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             setUseDataConnection(true)
             controller.setZoom(9.5)
             controller.setCenter(GeoPoint(53.48, 30.233))
