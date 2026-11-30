@@ -265,13 +265,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.clock__label {
-  font-size: 9.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--muted-2);
-}
-
 .clock__value {
   font-size: 13px;
   font-weight: 600;
