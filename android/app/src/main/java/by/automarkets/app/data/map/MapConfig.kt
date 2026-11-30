@@ -22,6 +22,17 @@ object MapConfig {
     val basemaps: List<Basemap> = buildList {
         add(
             Basemap(
+                id = "nav",
+                title = "Навигационная",
+                tileUrl = "https://api.maps.by/api/wmts/noLabel/QGIS/{z}/{y}/{x}?apiKey=${
+                    Uri.encode(mapsByKey)
+                }",
+                attribution = "© maps.by",
+                maxZoom = 17,
+            ),
+        )
+        add(
+            Basemap(
                 id = "mmm",
                 title = "Мультимасштабная",
                 tileUrl = "https://nipd.by/elitegis/ogc/ec_Belgeodesy/mmm/tile/default/default28mm/{z}/{y}/{x}",
@@ -38,19 +49,6 @@ object MapConfig {
                 maxZoom = 18,
             ),
         )
-        if (mapsByKey.isNotBlank()) {
-            add(
-                Basemap(
-                    id = "nav",
-                    title = "Навигационная",
-                    tileUrl = "https://api.maps.by/api/wmts/noLabel/QGIS/{z}/{y}/{x}?apiKey=${
-                        Uri.encode(mapsByKey)
-                    }",
-                    attribution = "© maps.by",
-                    maxZoom = 17,
-                ),
-            )
-        }
     }
 
     val default: Basemap get() = basemaps.first()

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -288,11 +289,6 @@ fun MapScreen(
                 }
             },
             onRoutesClick = { routesOpen = true },
-            basemap = selectedBasemap,
-            onBasemapSelected = { basemap ->
-                selectedBasemap = basemap
-                mapView.setTileSource(basemap.tileSource())
-            },
             searchResults = searchResults,
             onSearchSelect = { stop ->
                 focusManager.clearFocus()
@@ -304,15 +300,28 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        Button(
-            onClick = { boardOpen = true },
+        Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(16.dp),
-            shape = RoundedCornerShape(999.dp),
+                .padding(16.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Онлайн-табло · ${state.board.size}")
+            Button(
+                onClick = { boardOpen = true },
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text("Онлайн-табло")
+            }
+            BasemapSelector(
+                basemap = selectedBasemap,
+                onSelect = { basemap ->
+                    selectedBasemap = basemap
+                    mapView.setTileSource(basemap.tileSource())
+                },
+            )
         }
     }
 
@@ -354,16 +363,12 @@ private fun MapTopOverlay(
     onQueryChange: (String) -> Unit,
     onLocationClick: () -> Unit,
     onRoutesClick: () -> Unit,
-    basemap: Basemap,
-    onBasemapSelected: (Basemap) -> Unit,
     searchResults: List<Stop>,
     onSearchSelect: (Stop) -> Unit,
     error: String?,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var basemapMenu by remember { mutableStateOf(false) }
-
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -377,7 +382,13 @@ private fun MapTopOverlay(
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .border(
+                        width = 2.dp,
+                        color = MaterialTheme.colorScheme.primary,
+                        shape = RoundedCornerShape(14.dp),
+                    ),
                 placeholder = { Text("Поиск остановки") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
@@ -385,7 +396,7 @@ private fun MapTopOverlay(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                     focusedTextColor = MaterialTheme.colorScheme.onSurface,
                     unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
@@ -427,36 +438,6 @@ private fun MapTopOverlay(
                     labelColor = MaterialTheme.colorScheme.onSurface,
                 ),
             )
-            Box {
-                AssistChip(
-                    onClick = { basemapMenu = true },
-                    label = {
-                        Text(
-                            text = basemap.title,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    colors = AssistChipDefaults.assistChipColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                )
-                DropdownMenu(
-                    expanded = basemapMenu,
-                    onDismissRequest = { basemapMenu = false },
-                ) {
-                    MapConfig.basemaps.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(item.title) },
-                            onClick = {
-                                basemapMenu = false
-                                onBasemapSelected(item)
-                            },
-                        )
-                    }
-                }
-            }
         }
 
         error?.let { message ->
@@ -471,6 +452,45 @@ private fun MapTopOverlay(
                 results = searchResults,
                 onSelect = onSearchSelect,
             )
+        }
+    }
+}
+
+@Composable
+private fun BasemapSelector(
+    basemap: Basemap,
+    onSelect: (Basemap) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box {
+        AssistChip(
+            onClick = { expanded = true },
+            label = {
+                Text(
+                    text = basemap.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            colors = AssistChipDefaults.assistChipColors(
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                labelColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        )
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            MapConfig.basemaps.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(item.title) },
+                    onClick = {
+                        expanded = false
+                        onSelect(item)
+                    },
+                )
+            }
         }
     }
 }
