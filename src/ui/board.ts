@@ -4,9 +4,13 @@ export type BoardItem = {
   address: string;
   org: string;
   color: string;
-  /** Минут до прибытия. */
+  /** Автолавка уже стоит на остановке. */
+  arrived: boolean;
+  /** Минут до прибытия (0, если автолавка уже на остановке). */
   minutes: number;
   arrival: Date;
+  /** Конец текущей стоянки, если автолавка уже на остановке. */
+  departure: Date | null;
   onSelect: () => void;
 };
 
@@ -69,7 +73,7 @@ export class OnlineBoard {
         el(
           'div',
           'board__empty',
-          'В области карты нет остановок с ожидаемым прибытием автолавки.',
+          'В области карты нет остановок с автолавкой или ожидаемым прибытием.',
         ),
       );
       return;
@@ -80,17 +84,24 @@ export class OnlineBoard {
     for (const item of this.items) {
       const row = el('button', 'board-row');
       row.type = 'button';
-      row.title = `Перейти к остановке: ${item.address} · ${formatArrival(item.arrival)}`;
+      row.title = item.arrived
+        ? `Перейти к остановке: ${item.address} · Прибыла${
+            item.departure ? `, стоянка до ${formatMinskTime(item.departure)}` : ''
+          }`
+        : `Перейти к остановке: ${item.address} · ${formatArrival(item.arrival)}`;
 
-      const etaInfo = etaLabel(item.minutes);
-      const eta = el(
-        'span',
-        `board-row__eta${etaInfo.later ? ' board-row__eta--later' : ''}`,
-      );
-      eta.append(
-        el('span', 'board-row__minutes', etaInfo.value),
-        el('span', 'board-row__unit', etaInfo.unit),
-      );
+      const eta = el('span', 'board-row__eta');
+      if (item.arrived) {
+        eta.classList.add('board-row__eta--arrived');
+        eta.append(el('span', 'board-row__label', 'Прибыла'));
+      } else {
+        const etaInfo = etaLabel(item.minutes);
+        if (etaInfo.later) eta.classList.add('board-row__eta--later');
+        eta.append(
+          el('span', 'board-row__minutes', etaInfo.value),
+          el('span', 'board-row__unit', etaInfo.unit),
+        );
+      }
 
       const main = el('span', 'board-row__main');
       const address = el('span', 'board-row__address', item.address);

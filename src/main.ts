@@ -640,12 +640,14 @@ function refreshBoard(): void {
 
   for (const feature of stopFeatures) {
     const state = feature.get('state') as StopState | null;
-    if (!state || state.status === 'arrived') continue;
-    if (state.minutes === null || !state.arrival) continue;
+    if (!state) continue;
     if (!isStopVisible(feature)) continue;
 
     const coordinate = feature.getGeometry()?.getCoordinates();
     if (!coordinate || !containsCoordinate(extent, coordinate)) continue;
+
+    if (!state.arrival) continue;
+    if (state.status !== 'arrived' && state.minutes === null) continue;
 
     const orgs = (feature.get('orgs') as string[] | undefined) ?? [];
     const org = orgs[0] ?? '';
@@ -654,15 +656,25 @@ function refreshBoard(): void {
       address: String(feature.get('address') ?? ''),
       org,
       color: colorForOrg(org),
-      minutes: state.minutes,
+      arrived: state.status === 'arrived',
+      minutes: state.minutes ?? 0,
       arrival: state.arrival,
+      departure: state.departure,
       onSelect: () => focusStopOnMap(feature),
     });
   }
 
-  items.sort(
-    (a, b) => a.minutes - b.minutes || a.address.localeCompare(b.address, 'ru'),
-  );
+  items.sort((a, b) => {
+    if (a.arrived !== b.arrived) return a.arrived ? -1 : 1;
+
+    if (a.arrived) {
+      const left = a.departure?.getTime() ?? Number.POSITIVE_INFINITY;
+      const right = b.departure?.getTime() ?? Number.POSITIVE_INFINITY;
+      if (left !== right) return left - right;
+    }
+
+    return a.minutes - b.minutes || a.address.localeCompare(b.address, 'ru');
+  });
 
   board.setItems(items);
 }
