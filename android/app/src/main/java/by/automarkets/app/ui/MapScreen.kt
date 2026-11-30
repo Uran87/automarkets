@@ -1,5 +1,10 @@
 package by.automarkets.app.ui
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -58,6 +63,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -86,6 +92,8 @@ import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.CopyrightOverlay
+import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider
+import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay
 
 private val ArrivedColor = Color(0xFF15803D)
 private val SoonColor = Color(0xFFB45309)
@@ -115,6 +123,68 @@ fun MapScreen(
 
     val currentOnViewportChanged by rememberUpdatedState(onViewportChanged)
     val currentOnSelectStop by rememberUpdatedState(onSelectStop)
+
+    val context = LocalContext.current
+    var locationGranted by remember { mutableStateOf(context.hasLocationPermission()) }
+    var locationOverlay by remember { mutableStateOf<MyLocationNewOverlay?>(null) }
+    var centeredOnUser by remember { mutableStateOf(false) }
+
+    fun centerOn(point: GeoPoint?) {
+        if (point == null) return
+        mapView.controller.animateTo(point)
+        mapView.controller.setZoom(15.0)
+        centeredOnUser = true
+    }
+
+    fun enableLocation() {
+        if (!locationGranted) return
+
+        val existing = locationOverlay
+        if (existing == null) {
+            val overlay = MyLocationNewOverlay(GpsMyLocationProvider(context), mapView)
+            overlay.enableMyLocation()
+            overlay.runOnFirstFix {
+                mapView.post {
+                    if (!centeredOnUser) {
+                        centerOn(overlay.myLocation)
+                    }
+                }
+            }
+            mapView.overlays.add(overlay)
+            locationOverlay = overlay
+        } else {
+            centerOn(existing.myLocation)
+        }
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { result ->
+        val granted =
+            result[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                result[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        locationGranted = granted
+        if (granted) enableLocation()
+    }
+
+    LaunchedEffect(Unit) {
+        if (locationGranted) {
+            enableLocation()
+        } else {
+            locationPermissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                ),
+            )
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            locationOverlay?.disableMyLocation()
+        }
+    }
 
     val focusStop: (Stop) -> Unit = { stop ->
         mapView.controller.animateTo(GeoPoint(stop.latitude, stop.longitude))
@@ -196,6 +266,18 @@ fun MapScreen(
                 totalOrgs = state.organizations.size,
                 onFilterClick = { filterOpen = true },
                 onRoutesClick = { routesOpen = true },
+                onLocationClick = {
+                    if (locationGranted) {
+                        enableLocation()
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION,
+                            ),
+                        )
+                    }
+                },
                 basemap = selectedBasemap,
                 onBasemapSelected = { basemap ->
                     selectedBasemap = basemap
@@ -309,6 +391,7 @@ private fun MapTopBar(
     totalOrgs: Int,
     onFilterClick: () -> Unit,
     onRoutesClick: () -> Unit,
+    onLocationClick: () -> Unit,
     basemap: Basemap,
     onBasemapSelected: (Basemap) -> Unit,
 ) {
@@ -385,6 +468,10 @@ private fun MapTopBar(
                 AssistChip(
                     onClick = onRoutesClick,
                     label = { Text("Маршруты") },
+                )
+                AssistChip(
+                    onClick = onLocationClick,
+                    label = { Text("Я на карте") },
                 )
                 Box {
                     AssistChip(
@@ -899,6 +986,16 @@ private fun fitRoute(mapView: MapView, route: Route) {
     if (points.isEmpty()) return
     mapView.zoomToBoundingBox(BoundingBox.fromGeoPoints(points), true, 80)
 }
+
+private fun Context.hasLocationPermission(): Boolean =
+    ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
 
 @Composable
 private fun rememberMapView(): MapView {
