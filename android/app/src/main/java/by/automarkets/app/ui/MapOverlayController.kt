@@ -1,5 +1,10 @@
 package by.automarkets.app.ui
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
 import androidx.core.content.ContextCompat
 import by.automarkets.app.R
 import by.automarkets.app.domain.model.Route
@@ -25,6 +30,7 @@ class MapOverlayController(
         stops: List<Stop>,
         states: Map<String, StopState>,
         visibleOrgs: Set<String>,
+        selectedStopId: String?,
         onStopClick: (Stop) -> Unit,
     ) {
         mapView.overlays.removeAll(dynamicOverlays.toSet())
@@ -54,7 +60,7 @@ class MapOverlayController(
             val marker = Marker(mapView).apply {
                 position = GeoPoint(stop.latitude, stop.longitude)
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                icon = ContextCompat.getDrawable(mapView.context, iconFor(state))
+                icon = stopIcon(state, stop.id == selectedStopId)
                 title = stop.address
                 snippet = snippetFor(state)
                 setOnMarkerClickListener { _, _ ->
@@ -67,6 +73,26 @@ class MapOverlayController(
 
         mapView.overlays.addAll(dynamicOverlays)
         mapView.invalidate()
+    }
+
+    private fun stopIcon(state: StopState?, selected: Boolean): Drawable? {
+        val drawable = ContextCompat.getDrawable(mapView.context, iconFor(state)) ?: return null
+        return if (selected) drawable.scaled(mapView.context, 2f) else drawable
+    }
+
+    private fun Drawable.scaled(context: Context, factor: Float): Drawable {
+        val sourceWidth = intrinsicWidth.coerceAtLeast(1)
+        val sourceHeight = intrinsicHeight.coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(
+            (sourceWidth * factor).toInt(),
+            (sourceHeight * factor).toInt(),
+            Bitmap.Config.ARGB_8888,
+        )
+        bitmap.density = context.resources.displayMetrics.densityDpi
+        val canvas = Canvas(bitmap)
+        setBounds(0, 0, bitmap.width, bitmap.height)
+        draw(canvas)
+        return BitmapDrawable(context.resources, bitmap)
     }
 
     private fun iconFor(state: StopState?): Int =

@@ -227,8 +227,12 @@ fun MapScreen(
     }
 
     val focusStop: (Stop) -> Unit = { stop ->
+        boardOpen = false
+        val offset = -(mapView.height.coerceAtLeast(1) * 0.18f).toInt()
+        mapView.setMapCenterOffset(0, offset)
         mapView.controller.animateTo(GeoPoint(stop.latitude, stop.longitude))
         mapView.controller.setZoom(14.0)
+        mapView.invalidate()
         currentOnSelectStop(stop)
     }
 
@@ -266,12 +270,26 @@ fun MapScreen(
     }
 
     val statusKey = state.states.values.map { it.status }
-    LaunchedEffect(mapView, state.routes, state.stops, state.visibleOrgs, statusKey) {
+    LaunchedEffect(state.selectedStop?.id) {
+        if (state.selectedStop == null) {
+            mapView.setMapCenterOffset(0, 0)
+            mapView.invalidate()
+        }
+    }
+    LaunchedEffect(
+        mapView,
+        state.routes,
+        state.stops,
+        state.visibleOrgs,
+        statusKey,
+        state.selectedStop?.id,
+    ) {
         overlays.render(
             routes = state.routes,
             stops = state.stops,
             states = state.states,
             visibleOrgs = state.visibleOrgs,
+            selectedStopId = state.selectedStop?.id,
             onStopClick = focusStop,
         )
     }
@@ -343,15 +361,17 @@ fun MapScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        Button(
-            onClick = { boardOpen = true },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp),
-            shape = RoundedCornerShape(999.dp),
-        ) {
-            Text("Онлайн-табло")
+        if (!boardOpen) {
+            Button(
+                onClick = { boardOpen = true },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+                shape = RoundedCornerShape(999.dp),
+            ) {
+                Text("Онлайн-табло")
+            }
         }
 
         BasemapButtons(
@@ -365,17 +385,19 @@ fun MapScreen(
                 .navigationBarsPadding()
                 .padding(end = 12.dp, bottom = 16.dp),
         )
-    }
 
-    if (boardOpen) {
-        BoardSheet(
-            board = state.board,
-            onSelect = { stop ->
-                boardOpen = false
-                focusStop(stop)
-            },
-            onDismiss = { boardOpen = false },
-        )
+        if (boardOpen) {
+            BoardPanel(
+                board = state.board,
+                onSelect = { stop -> focusStop(stop) },
+                onDismiss = { boardOpen = false },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 12.dp, end = 76.dp, bottom = 16.dp)
+                    .fillMaxWidth(),
+            )
+        }
     }
 
     state.selectedStop?.let { stop ->
@@ -661,26 +683,30 @@ private fun SearchResultsCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BoardSheet(
+private fun BoardPanel(
     board: List<BoardEntry>,
     onSelect: (Stop) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-    val maxListHeight = (screenHeightDp * 0.4f).dp - 72.dp
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.4f).dp
+    val maxListHeight = maxHeight - 72.dp
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    Card(
+        modifier = modifier.heightIn(max = maxHeight),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Онлайн-табло",
                     modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -694,14 +720,20 @@ private fun BoardSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                TextButton(
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("×")
+                }
             }
 
-            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 
             if (board.isEmpty()) {
                 Text(
                     text = "В области карты нет остановок с автолавкой или ожидаемым прибытием.",
-                    modifier = Modifier.padding(vertical = 16.dp),
+                    modifier = Modifier.padding(vertical = 12.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -717,7 +749,6 @@ private fun BoardSheet(
                     }
                 }
             }
-            Spacer(Modifier.size(24.dp))
         }
     }
 }
@@ -914,7 +945,7 @@ private fun StatusBadge(state: StopState?) {
             color = SoonColor
         }
         else -> {
-            label = "Ожидается"
+            label = state.minutes?.let { "Ожидается через ${etaLabel(state)}" } ?: "Ожидается"
             color = MutedColor
         }
     }
