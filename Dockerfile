@@ -10,6 +10,7 @@ RUN npm ci --no-audit --no-fund
 
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
+COPY public ./public
 COPY presentation/_preview.html ./presentation/_preview.html
 COPY presentation/assets ./presentation/assets
 COPY presentation/deck-editable-new.pptx ./presentation/deck-editable-new.pptx

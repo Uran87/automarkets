@@ -95,6 +95,10 @@ Nginx отдаёт `index.html` без кеширования, а хеширов
 Подробности, требования, сборка APK/AAB и CI — в [`android/README.md`](android/README.md).
 Контракт API — в [`android/docs/API.md`](android/docs/API.md).
 
+Готовый APK для установки вручную лежит в `public/automarket_nipd.apk` и доступен
+по адресу `/automarket_nipd.apk`. В левой панели веб-приложения есть кнопка
+**«Скачать APK для Android»**.
+
 ## Как это работает
 
 ### Данные
