@@ -46,6 +46,7 @@ class MapOverlayController(
                     setPoints(points)
                     outlinePaint.color = route.color
                     outlinePaint.strokeWidth = 5f
+                    setOnClickListener { _, _, _ -> true }
                 }
                 dynamicOverlays += line
             }
