@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -332,6 +332,12 @@ fun MapScreen(
                 searchQuery = ""
                 focusStop(stop)
             },
+            locationInfo = locationInfo,
+            onLocationInfoDismiss = { locationInfo = null },
+            onShowStop = { stop ->
+                locationInfo = null
+                focusStop(stop)
+            },
             error = state.error,
             onRetry = onRefresh,
             modifier = Modifier.align(Alignment.TopCenter),
@@ -379,60 +385,6 @@ fun MapScreen(
             onDismiss = onClearSelection,
         )
     }
-
-    locationInfo?.let { info ->
-        AlertDialog(
-            onDismissRequest = { locationInfo = null },
-            confirmButton = {
-                val stop = info.stop
-                if (stop != null) {
-                    TextButton(
-                        onClick = {
-                            locationInfo = null
-                            focusStop(stop)
-                        },
-                    ) {
-                        Text("Показать")
-                    }
-                } else {
-                    TextButton(onClick = { locationInfo = null }) {
-                        Text("Понятно")
-                    }
-                }
-            },
-            dismissButton = if (info.stop != null) {
-                {
-                    TextButton(onClick = { locationInfo = null }) {
-                        Text("Закрыть")
-                    }
-                }
-            } else {
-                null
-            },
-            title = { Text("Ваше местоположение") },
-            text = {
-                Column {
-                    if (info.meters != null) {
-                        Text(
-                            text = "Ближайшая остановка автолавки в ${
-                                formatDistanceKm(info.meters)
-                            } км от вас.",
-                        )
-                    } else {
-                        Text("Остановки автолавок не найдены.")
-                    }
-                    info.stop?.let { stop ->
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            text = stop.address,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-        )
-    }
 }
 
 @Composable
@@ -442,6 +394,9 @@ private fun MapTopOverlay(
     onLocationClick: () -> Unit,
     searchResults: List<Stop>,
     onSearchSelect: (Stop) -> Unit,
+    locationInfo: LocationInfo?,
+    onLocationInfoDismiss: () -> Unit,
+    onShowStop: (Stop) -> Unit,
     error: String?,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
@@ -499,6 +454,15 @@ private fun MapTopOverlay(
             }
         }
 
+        locationInfo?.let { info ->
+            Spacer(Modifier.size(6.dp))
+            LocationInfoCard(
+                info = info,
+                onDismiss = onLocationInfoDismiss,
+                onShow = onShowStop,
+            )
+        }
+
         error?.let { message ->
             Spacer(Modifier.size(6.dp))
             ErrorBanner(message = message, onRetry = onRetry)
@@ -550,6 +514,66 @@ private fun BasemapButtons(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocationInfoCard(
+    info: LocationInfo,
+    onDismiss: () -> Unit,
+    onShow: (Stop) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.98f),
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(start = 12.dp, top = 8.dp, end = 4.dp, bottom = 4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = if (info.meters != null) {
+                        "Ближайшая остановка автолавки в ${
+                            formatDistanceKm(info.meters)
+                        } км от вас."
+                    } else {
+                        "Остановки автолавок не найдены."
+                    },
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                TextButton(
+                    onClick = onDismiss,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("×")
+                }
+            }
+
+            info.stop?.let { stop ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stop.address,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(
+                        onClick = { onShow(stop) },
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                    ) {
+                        Text("Показать")
+                    }
+                }
             }
         }
     }
